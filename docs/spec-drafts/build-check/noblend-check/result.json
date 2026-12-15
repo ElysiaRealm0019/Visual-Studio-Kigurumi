@@ -1,0 +1,12 @@
+{
+  "ok": false,
+  "blender_version": "5.1.2",
+  "blend_file": "",
+  "warnings": [],
+  "files": [],
+  "error": "RuntimeError: 未打开基座 .blend：请以 `blender -b <ProjectPulsar_Base.blend> -P build_shell.py -- ...` 调用",
+  "traceback": "Traceback (most recent call last):\n  File \"F:\\KiguBench\\blender\\build_shell.py\", line 65, in main\n    raise RuntimeError(\"未打开基座 .blend：请以 `blender -b <ProjectPulsar_Base.blend> -P build_shell.py -- ...` 调用\")\nRuntimeError: 未打开基座 .blend：请以 `blender -b <ProjectPulsar_Base.blend> -P build_shell.py -- ...` 调用\n",
+  "timings_s": {
+    "total": 0.0
+  }
+}
