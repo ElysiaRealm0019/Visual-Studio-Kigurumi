@@ -38,6 +38,7 @@ try {
     }
     Invoke-Checked $python @('-c', "import platform,sys; sys.exit(0 if platform.machine().lower() in ('amd64','x86_64') and sys.maxsize > 2**32 else 'Python x64 required')")
     if (-not (Test-Path 'node_modules\electron\dist\electron.exe')) {
+        $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
         Invoke-Checked 'node.exe' @('node_modules\electron\install.js')
     }
     Invoke-Checked 'npm.cmd' @('--prefix', '..\frontend', 'run', 'build')
