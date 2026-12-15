@@ -6,7 +6,9 @@ import ReactDOM from "react-dom/client";
 import { App } from "./app/App";
 import { Providers } from "./app/providers";
 
-if (location.protocol === "vsk:") document.documentElement.dataset.desktop = "mac";
+if (location.protocol === "vsk:") {
+  document.documentElement.dataset.desktop = navigator.platform.startsWith("Win") ? "windows" : "mac";
+}
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

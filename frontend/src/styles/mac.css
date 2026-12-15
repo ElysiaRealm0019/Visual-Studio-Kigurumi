@@ -1,13 +1,14 @@
 /* Desktop chrome. Keep the native traffic lights clear in every workspace. */
-html[data-desktop="mac"] {
+html[data-desktop] {
   --settle: cubic-bezier(.18,.82,.22,1);
   --spring: cubic-bezier(.22,1.32,.34,1);
   .ide-titlebar {
     -webkit-app-region: drag;
-    padding-inline: 88px 14px;
+    padding-inline: 14px;
     user-select: none;
     background: color-mix(in srgb, var(--ide-activity) 70%, var(--ide-panel));
   }
+  &[data-desktop="mac"] .ide-titlebar { padding-inline-start: 88px; }
   .ide-titlebar :is(button, a, input, select, [role="combobox"], [role="button"]) { -webkit-app-region: no-drag; }
   .ide-root { grid-template-rows: 44px minmax(0, 1fr) 24px; }
   .ide-home-main { padding-top: 42px; }

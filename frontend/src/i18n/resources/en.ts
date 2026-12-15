@@ -226,7 +226,7 @@ const en: TranslationResource = {
     queuePosition: "Queue #{{position}}",
   },
   guides: {
-    title: "Product style guides", open: "Open folder in Finder", failed: "Could not access the guide folder. Try again.",
+    title: "Product style guides", open: "Open guide folder", failed: "Could not access the guide folder. Try again.",
     hint: "All valid photos (PNG, JPEG, WebP) go to the reference analysis model. Shared features are added to the render prompt along with the first three photos by filename. Analysis runs automatically before rendering and may incur API charges. Results are cached locally.",
     progress: "Analyzed {{done}} / {{total}}", analyze: "Extract features", analyzing: "Analyzing…", ready: "Features ready",
     error: "Analysis failed. Check your photos and vision model, then retry.", saveFirst: "Save settings before analyzing.",

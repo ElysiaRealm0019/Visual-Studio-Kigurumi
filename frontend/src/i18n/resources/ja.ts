@@ -226,7 +226,7 @@ const ja: TranslationResource = {
     queuePosition: "キュー {{position}}",
   },
   guides: {
-    title: "完成イメージのガイド写真", open: "Finder でフォルダを開く", failed: "フォルダにアクセスできません。もう一度お試しください。",
+    title: "完成イメージのガイド写真", open: "ガイドフォルダを開く", failed: "フォルダにアクセスできません。もう一度お試しください。",
     hint: "有効な全画像（PNG、JPEG、WebP）を参考画像の分析モデルに送り、共通の特徴を生成プロンプトに追加します。ファイル名順の先頭 3 枚を画像生成に使用します。初回生成前に自動分析が実行され、API 料金が発生する場合があります。結果はローカルに保存されます。",
     progress: "分析済み {{done}} / {{total}} 枚", analyze: "共通の特徴を抽出", analyzing: "分析中…", ready: "抽出済み",
     error: "画像と分析モデルを確認して再試行してください。", saveFirst: "先に設定を保存してください。",

@@ -12,20 +12,29 @@ const { createInterface } = require('node:readline');
 
 const home = 'vsk://studio';
 const frontend = path.join(process.resourcesPath, 'frontend');
+const windows = process.platform === 'win32';
+if (windows && process.env.LOCALAPPDATA && !app.commandLine.hasSwitch('user-data-dir')) {
+  const local = path.join(process.env.LOCALAPPDATA, app.name);
+  fs.mkdirSync(local, { recursive: true });
+  app.setPath('userData', local);
+}
+let endpoint, serviceToken;
 let win, service, socketDir, quitting = false, ready = false;
 protocol.registerSchemesAsPrivileged([{ scheme: 'vsk', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true
 } }]);
 
-// Preserve streamed assistant events and multipart uploads without binding a TCP port.
+// Stream events and multipart uploads through the main process on both platforms.
 function api(request, url) {
+  if (!ready) return Promise.resolve(new Response(null, { status: 503 }));
   return new Promise((resolve, reject) => {
     const headers = {};
     for (const key of ['content-type', 'accept', 'authorization', 'range']) {
       if (request.headers.has(key)) headers[key] = request.headers.get(key);
     }
+    if (windows) headers['x-vsk-desktop'] = serviceToken;
     const upstream = http.request({
-      socketPath: path.join(socketDir, 'api'), path: url.pathname + url.search,
+      ...endpoint, path: url.pathname + url.search,
       method: request.method, headers, signal: request.signal, agent: false
     }, response => {
       const headers = new Headers();
@@ -78,11 +87,15 @@ async function handle(request) {
 
 function startService(data) {
   fs.mkdirSync(path.join(data, 'ref'), { recursive: true });
-  socketDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vsk-'));
-  const bin = path.join(process.resourcesPath, 'service', 'vsk-service');
-  service = spawn(bin, [path.join(socketDir, 'api')], {
-    cwd: data, stdio: ['pipe', 'pipe', 'inherit'],
-    env: { ...process.env, PATH: `${process.env.PATH}:/opt/homebrew/bin:/usr/local/bin:${os.homedir()}/.local/bin:/Applications/Blender.app/Contents/MacOS` }
+  const env = { ...process.env };
+  if (!windows) {
+    socketDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vsk-'));
+    endpoint = { socketPath: path.join(socketDir, 'api') };
+    env.PATH = `${env.PATH}:/opt/homebrew/bin:/usr/local/bin:${os.homedir()}/.local/bin:/Applications/Blender.app/Contents/MacOS`;
+  }
+  const bin = path.join(process.resourcesPath, 'service', windows ? 'vsk-service.exe' : 'vsk-service');
+  service = spawn(bin, windows ? [] : [endpoint.socketPath], {
+    cwd: data, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true, env
   });
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('VSK 本地服务启动超时')), 30000);
@@ -94,7 +107,13 @@ function startService(data) {
       else reject(new Error(`VSK 本地服务启动失败 (${code})`));
     });
     createInterface({ input: service.stdout }).on('line', line => {
-      if (line !== 'VSK_READY') return;
+      if (ready) return;
+      if (windows) {
+        const match = /^VSK_READY (\d+) ([a-f0-9]{64})$/.exec(line);
+        if (!match) return;
+        endpoint = { host: '127.0.0.1', port: Number(match[1]) };
+        serviceToken = match[2];
+      } else if (line !== 'VSK_READY') return;
       clearTimeout(timeout);
       ready = true;
       resolve();
@@ -126,7 +145,7 @@ async function bootstrap() {
   });
   win = new BrowserWindow({
     width: 1420, height: 910, minWidth: 1024, minHeight: 650, show: false,
-    titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 15 },
+    ...(!windows && { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 15 } }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a1426' : '#f4f7fc',
     webPreferences: { sandbox: true, contextIsolation: true, preload: path.join(__dirname, 'preload.cjs') }
   });
@@ -138,19 +157,19 @@ async function bootstrap() {
     if (!url.startsWith(home + '/')) event.preventDefault();
   });
   win.on('close', event => {
-    if (!quitting) { event.preventDefault(); win.hide(); }
+    if (!windows && !quitting) { event.preventDefault(); win.hide(); }
   });
   win.once('ready-to-show', show);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label: app.name, submenu: [ {role:'about'}, {type:'separator'},
-      {label:'设置…', accelerator:'Cmd+,', click:()=>navigate('/settings')},
-      {type:'separator'}, {role:'hide'}, {role:'hideOthers'}, {role:'unhide'}, {role:'quit'} ]},
+      {label:'设置…', accelerator:'CmdOrCtrl+,', click:()=>navigate('/settings')},
+      {type:'separator'}, ...(!windows ? [{role:'hide'}, {role:'hideOthers'}, {role:'unhide'}] : []), {role:'quit'} ]},
     {label:'项目', submenu: [
-      {label:'项目列表', accelerator:'Cmd+Shift+P', click:()=>navigate('/')},
-      {label:'在 Finder 中显示数据目录', click:()=>shell.openPath(data)},
+      {label:'项目列表', accelerator:'CmdOrCtrl+Shift+P', click:()=>navigate('/')},
+      {label:windows ? '打开数据目录' : '在 Finder 中显示数据目录', click:()=>shell.openPath(data)},
       {type:'separator'}, {role:'close'} ]},
     {role:'editMenu'}, {label:'显示', submenu:[{role:'resetZoom'}, {role:'zoomIn'}, {role:'zoomOut'}, {role:'togglefullscreen'}]},
-    {role:'windowMenu'}
+    ...(!windows ? [{role:'windowMenu'}] : [])
   ]));
   await Promise.all([win.loadURL(home + '/launch'), startService(data)]);
   await win.loadURL(home + '/');
@@ -163,6 +182,7 @@ function fail(error) {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
+  if (windows) app.on('window-all-closed', () => app.quit());
   app.on('activate', () => win && show());
   app.on('second-instance', () => win && show());
   app.on('before-quit', () => {

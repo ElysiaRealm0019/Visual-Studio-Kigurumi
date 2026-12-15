@@ -224,7 +224,7 @@ const zhCN = {
     queuePosition: "排队序号 {{position}}",
   },
   guides: {
-    title: "效果图引导图", open: "在 Finder 中打开文件夹", failed: "无法访问引导图文件夹，请重试。",
+    title: "效果图引导图", open: "打开引导图文件夹", failed: "无法访问引导图文件夹，请重试。",
     hint: "放入同一系列的成品照（PNG、JPEG、WebP）。全部有效图片由参考图分析模型提取共同特征，生成效果图时写入提示词，并按文件名附上前 3 张。首次生成会自动分析，可能产生 API 费用。结果缓存在本机。",
     progress: "已分析 {{done}} / {{total}} 张", analyze: "提取共同特征", analyzing: "正在提取…", ready: "特征已就绪",
     error: "提取失败，请检查参考图分析模型是否支持图片输入，或检查图片后重试。", saveFirst: "请先保存设置再提取特征。",

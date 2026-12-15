@@ -4,8 +4,10 @@ const path = require('node:path');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 
-const executablePath = path.resolve('release', process.arch === 'arm64' ? 'mac-arm64' : 'mac',
-  'Visual Studio Kigurumi.app/Contents/MacOS/Visual Studio Kigurumi');
+const executablePath = process.platform === 'win32'
+  ? path.resolve('release/win-unpacked/Visual Studio Kigurumi.exe')
+  : path.resolve('release', process.arch === 'arm64' ? 'mac-arm64' : 'mac',
+    'Visual Studio Kigurumi.app/Contents/MacOS/Visual Studio Kigurumi');
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'vsk-test-'));
 
 async function run(reopen) {
