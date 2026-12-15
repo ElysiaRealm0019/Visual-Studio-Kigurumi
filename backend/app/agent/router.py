@@ -12,16 +12,19 @@ from PIL import Image
 from pydantic import BaseModel, Field
 
 from app.agent.history import HistoryError, delete_reply, prepare_regenerate
+from app.agent.llm import ChatOptions, Effort, chat_options
 from app.agent.runner import agent_runner
 from app.agent.store import Conversation, ReferenceImage, conversation_store
 from app.agent.tools import (
     ToolContext,
     _generated_file_from_url,
     approve_design,
+    image_retry,
     reference_path,
     register_version,
     run_annotated_revision,
     run_local_revision,
+    run_tool,
 )
 from app.agent.vkp import (
     MAX_IMPORT_BYTES,
@@ -159,17 +162,30 @@ async def delete_conversation(conversation_id: str) -> dict[str, bool]:
     return {"deleted": conversation_store.delete(conversation_id)}
 
 
+def _chat_options(profile_id: str, model: str, effort: Effort) -> ChatOptions | None:
+    if not profile_id and not model and effort == 'auto':
+        return None
+    try:
+        return chat_options(profile_id, model, effort)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail='unknown_chat_model') from exc
+
+
 @router.post("/conversations/{conversation_id}/messages", response_model=ConversationOut)
 async def post_message(
     conversation_id: str,
     text: str = Form(default=""),
     action: str = Form(default=""),
     image_id: str = Form(default=""),
+    profile_id: str = Form(default=""),
+    model: str = Form(default=""),
+    effort: Effort = Form(default="auto"),
     files: list[UploadFile] = File(default=[]),
 ) -> ConversationOut:
     conversation = _require(conversation_id)
     if agent_runner.is_running(conversation_id):
         raise HTTPException(status_code=409, detail="conversation_running")
+    options = _chat_options(profile_id, model, effort)
     text = sanitize_user_text(text.strip())[:MAX_MESSAGE_CHARS]
     if len(files) > MAX_FILES_PER_MESSAGE:
         raise HTTPException(status_code=400, detail="too_many_files")
@@ -213,7 +229,7 @@ async def post_message(
 
     conversation.llm_messages.append({"role": "user", "content": _llm_user_content(text, attachments, action, image_id)})
     conversation_store.save(conversation)
-    agent_runner.start(conversation)
+    agent_runner.start(conversation, options)
     return _out(conversation)
 
 
@@ -232,16 +248,33 @@ async def delete_message(conversation_id: str, seq: int) -> ConversationOut:
 
 
 @router.post("/conversations/{conversation_id}/regenerate", response_model=ConversationOut)
-async def regenerate(conversation_id: str) -> ConversationOut:
+async def regenerate(conversation_id: str, profile_id: str = Form(default=""), model: str = Form(default=""),
+                     effort: Effort = Form(default="auto")) -> ConversationOut:
     """Run the last user turn again: its replies are hidden and the transcript rewinds to that message."""
     conversation = _require(conversation_id)
     if agent_runner.is_running(conversation_id):
         raise HTTPException(status_code=409, detail="conversation_running")
+    options = _chat_options(profile_id, model, effort)
     try:
         await prepare_regenerate(conversation)
     except HistoryError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    agent_runner.start(conversation)
+    agent_runner.start(conversation, options)
+    return _out(conversation)
+
+
+@router.post('/conversations/{conversation_id}/images/{image_id}/retry', response_model=ConversationOut)
+async def retry_image(conversation_id: str, image_id: str) -> ConversationOut:
+    conversation = _require(conversation_id)
+    if agent_runner.is_running(conversation_id):
+        raise HTTPException(status_code=409, detail='conversation_running')
+    retry = image_retry(conversation, image_id)
+    if retry is None:
+        raise HTTPException(status_code=409, detail='nothing_to_regenerate')
+    tool, args = retry
+    await conversation_store.emit(conversation, 'user_message', action='retry_image', image_id=image_id, text='')
+    agent_runner.start_direct(conversation, tool, lambda ctx: run_tool(tool, args, ctx),
+                              note=f'Retry {image_id} from the same inputs')
     return _out(conversation)
 
 

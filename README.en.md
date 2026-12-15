@@ -79,7 +79,9 @@ Empty analysis and assistant keys fall back to the Ark key when they use the Ark
 
 ### Where settings are stored
 
-- Values saved on the settings page go to `runtime/settings-overrides.json` and take precedence over `.env`. "Reset all to .env" removes them.
+- Settings are saved to `settings-overrides.json` and take precedence over `.env`. The macOS app uses `~/Library/Application Support/Visual Studio Kigurumi/Studio/runtime/`. Profiles and guide photos are excluded from app builds and `.vkp` exports.
+- Source installations use `Visual Studio Kigurumi/` under `%LOCALAPPDATA%` on Windows, `~/Library/Application Support/` on macOS or `${XDG_CONFIG_HOME:-~/.config}` on Linux. Docker Compose uses the `vsk-settings` volume.
+- A custom `RUNTIME_SETTINGS_PATH` still takes precedence for source installations. To switch from a legacy path, stop the service, move the file to the directory above and clear the variable. Resetting the defaults deselects profiles but retains saved connections.
 - API keys are write-only: the page only shows whether a key is set and its last four characters.
 - Keys are stored in plain text on this machine. `runtime/` is gitignored.
 - With `APP_ENV=production` the settings page is read-only.
@@ -174,7 +176,7 @@ Then deploy the current commit:
 
 The script requires a clean working tree and an existing production `.env` on the server, uploads a `git archive`, refuses fixture or mock generation providers, and rebuilds only the `api` and `frontend` containers. State and outputs stay in `runtime/` next to the compose file.
 
-Never commit `.env` or `runtime/settings-overrides.json`; both may contain keys.
+Never commit `.env` or `settings-overrides.json`; both may contain keys.
 
 ## Development
 

@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { transitionLayout } from "../app/motion";
 
 /**
  * In-app replacements for window.confirm / window.prompt. Native dialogs are silently suppressed in some
@@ -106,13 +107,13 @@ function DialogShell({
   }
 
   return (
-    <div className="ide-dialog-backdrop" onClick={busy ? undefined : onCancel} role="presentation">
+    <div className="ide-dialog-backdrop" onClick={busy ? undefined : () => transitionLayout(onCancel)} role="presentation">
       <form
         aria-label={title}
         className="ide-dialog"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
-          if (event.key === "Escape" && !busy) onCancel();
+          if (event.key === "Escape" && !busy) transitionLayout(onCancel);
         }}
         onSubmit={(event) => void submit(event)}
         role="dialog"
@@ -125,7 +126,7 @@ function DialogShell({
           </p>
         ) : null}
         <div className="flex justify-end gap-2">
-          <button className="ide-button" disabled={busy} onClick={onCancel} type="button">
+          <button className="ide-button" disabled={busy} onClick={() => transitionLayout(onCancel)} type="button">
             {t("workspace.cancel")}
           </button>
           <button className={`ide-button ${danger ? "ide-button-danger" : "ide-button-primary"}`} disabled={busy || disabled} type="submit">

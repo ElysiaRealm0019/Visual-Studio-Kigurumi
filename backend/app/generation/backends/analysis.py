@@ -44,6 +44,8 @@ def _build_detail_analysis_prompt(request: DetailAnalysisProviderRequest) -> str
             "",
             _detail_analysis_language_instruction(request.locale),
             "Only analyze head and face details that are physically on the head or face.",
+            "Extract character design facts only. Never lock the source medium, rendering technique, brushwork, "
+            "line weight, colour grading, light direction, camera angle or perspective distortion as identity traits.",
             (
                 "Allowed scope: face, head, hair, headwear, ears, eyes, expression, "
                 "and accessories physically worn on the head or face."

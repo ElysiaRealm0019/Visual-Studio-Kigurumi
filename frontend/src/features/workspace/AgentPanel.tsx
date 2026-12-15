@@ -4,9 +4,11 @@ import { useTranslation } from "react-i18next";
 import type { AgentEvent, Conversation } from "../agent/agentApi";
 import { ChatTimeline } from "../agent/ChatTimeline";
 import { Composer } from "../agent/Composer";
+import { ChatOptions, type useChatOptions } from "../agent/ChatOptions";
 import { DEFAULT_AGENT_WIDTH } from "./agentWidth";
 
 type AgentPanelProps = {
+  chat?: ReturnType<typeof useChatOptions>;
   conversation: Conversation | null;
   events: AgentEvent[];
   running: boolean;
@@ -21,9 +23,11 @@ type AgentPanelProps = {
   onOpenVersion: (imageId: string) => void;
   onDeleteMessage: (seq: number) => void;
   onRegenerate: () => void;
+  onRetryImage?: (id: string) => void;
 };
 
 export function AgentPanel({
+  chat,
   conversation,
   events,
   running,
@@ -38,6 +42,7 @@ export function AgentPanel({
   onOpenVersion,
   onDeleteMessage,
   onRegenerate,
+  onRetryImage,
 }: AgentPanelProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -74,6 +79,7 @@ export function AgentPanel({
             onOpenImage={onOpenImage}
             onOpenVersion={onOpenVersion}
             onRegenerate={onRegenerate}
+            onRetryImage={onRetryImage}
             running={running}
           />
         )}
@@ -81,6 +87,7 @@ export function AgentPanel({
       <div className="ide-agent-footer">
         {sendError ? <p className="agent-notice agent-notice-error mb-2">{sendError}</p> : null}
         <Composer onFilesChange={onFilesChange} onSend={onSend} onStop={onStop} pendingFiles={pendingFiles} running={running} />
+        {chat && <ChatOptions chat={chat} disabled={running} />}
       </div>
     </aside>
   );

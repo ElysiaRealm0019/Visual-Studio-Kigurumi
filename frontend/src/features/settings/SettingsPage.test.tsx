@@ -13,28 +13,27 @@ const initial: BackendSettings = {
     agent_llm_base_url: "https://example.test/v1",
     agent_llm_model: "chat-model",
     agent_llm_extra_body: '{"thinking": {"type": "disabled"}}',
-    agent_claude_code_model: "",
-    llm_provider: "codex",
+    agent_anthropic_model: "sonnet",
+    llm_provider: "openai_compatible",
     analysis_llm_base_url: "",
     analysis_llm_model: "",
     image_provider: "codex",
-    siliconflow_image_model: "sf-model",
+    openai_image_model: "gpt-image-1",
     ark_image_model: "ark-model",
   },
   overridden: [],
   options: {
-    agent_llm_provider: ["openai_compatible", "claude_code"],
-    llm_provider: ["openai_compatible", "codex", "claude_code"],
-    image_provider: ["codex", "codex_bridge", "siliconflow", "ark"],
+    agent_llm_provider: ["openai_compatible", "anthropic"],
+    llm_provider: ["openai_compatible", "anthropic"],
+    image_provider: ["ark", "openai_compatible", "codex"],
   },
   secrets: {
     agent_llm_api_key: { set: false, source: "", hint: "" },
     analysis_llm_api_key: { set: false, source: "", hint: "" },
-    siliconflow_api_key: { set: true, source: "env", hint: "…0000" },
+    openai_image_api_key: { set: true, source: "env", hint: "…0000" },
     ark_api_key: { set: false, source: "", hint: "" },
-    codex_bridge_token: { set: false, source: "", hint: "" },
   },
-  status: { agent_llm_key: true, analysis_llm_key: false, claude_cli: true, codex_cli: true, codex_bridge: false, siliconflow_key: true, ark_key: false },
+  status: { agent_llm_key: true, analysis_llm_key: false, codex_cli: true, openai_image_key: true, ark_key: false },
 };
 
 function renderPage() {
@@ -60,7 +59,7 @@ describe("SettingsPage", () => {
   it("saves only the changed backend values", async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === "PUT") {
-        const saved = { ...initial, values: { ...initial.values, image_provider: "siliconflow" }, overridden: ["image_provider"] };
+        const saved = { ...initial, values: { ...initial.values, image_provider: "openai_compatible" }, overridden: ["image_provider"] };
         return new Response(JSON.stringify(saved));
       }
       return new Response(JSON.stringify(initial));
@@ -68,16 +67,16 @@ describe("SettingsPage", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
 
-    const siliconflow = await screen.findByRole("radio", { name: "SiliconFlow" });
+    const openai = await screen.findByRole("radio", { name: "OpenAI Compatible" });
     expect(screen.getByRole("button", { name: "保存" })).toHaveProperty("disabled", true);
-    fireEvent.click(siliconflow);
-    expect(screen.getByDisplayValue("sf-model")).toBeTruthy();
+    fireEvent.click(openai);
+    expect(screen.getByDisplayValue("gpt-image-1")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await screen.findByText("已保存，下一次请求起生效");
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
-    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ values: { image_provider: "siliconflow" } });
-    expect(screen.getByText("已覆盖 .env")).toBeTruthy();
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ values: { image_provider: "openai_compatible" } });
+    expect(screen.getByText("已自定义")).toBeTruthy();
   });
 
   it("sends a typed API key once and never shows the saved one", async () => {
@@ -97,7 +96,7 @@ describe("SettingsPage", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
 
-    fireEvent.click(await screen.findByRole("radio", { name: "火山方舟 Seedream" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "火山引擎" }));
     expect(screen.getByText("需要填写方舟 API Key")).toBeTruthy();
     fireEvent.change(screen.getAllByPlaceholderText("粘贴 API Key").at(-1)!, { target: { value: " ark-new-key-9999 " } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
@@ -151,10 +150,10 @@ describe("SettingsPage", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
 
-    const button = await screen.findByRole("button", { name: "测试连接" });
+    const [button] = await screen.findAllByRole("button", { name: "测试连接" });
     fireEvent.change(screen.getByDisplayValue("chat-model"), { target: { value: "other" } });
     expect(button).toHaveProperty("disabled", true);
-    expect(screen.getByText("有未保存的修改，先保存再测试。")).toBeTruthy();
+    expect(screen.getAllByText("有未保存的修改，先保存再测试。")).toHaveLength(2);
     fireEvent.change(screen.getByDisplayValue("other"), { target: { value: "chat-model" } });
     fireEvent.click(button);
 
@@ -176,7 +175,7 @@ describe("SettingsPage", () => {
     );
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "测试连接" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "测试连接" }))[0]);
 
     await screen.findByText("glm-5 不可用");
     expect(screen.getByText("Key 无效或没有权限（HTTP 401: bad key）")).toBeTruthy();

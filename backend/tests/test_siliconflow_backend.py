@@ -381,18 +381,18 @@ def clear_settings_cache():
     get_settings.cache_clear()
 
 
-def test_factory_builds_claude_code_with_siliconflow(monkeypatch, clear_settings_cache):
+def test_factory_rejects_removed_providers(monkeypatch, clear_settings_cache):
     monkeypatch.setenv("GENERATION_PROVIDER", "codex")
     monkeypatch.setenv("LLM_PROVIDER", "claude_code")
     monkeypatch.setenv("IMAGE_PROVIDER", "siliconflow")
     get_settings.cache_clear()
 
-    provider = provider_module.get_generation_provider()
-
-    assert provider.name == "claude_code+siliconflow"
-    assert provider.uses_codex is False
-    assert provider.supports_local_revision is True
-    assert provider.is_fixture is False
+    with pytest.raises(ValueError, match="Unsupported LLM provider"):
+        provider_module.get_generation_provider()
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    get_settings.cache_clear()
+    with pytest.raises(ValueError, match="Unsupported image provider"):
+        provider_module.get_generation_provider()
 
 
 async def test_character_design_has_no_product_reference_and_draws_2d(env, monkeypatch):

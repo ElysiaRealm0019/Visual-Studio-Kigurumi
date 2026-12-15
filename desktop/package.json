@@ -1,0 +1,31 @@
+{
+  "name": "visual-studio-kigurumi",
+  "productName": "Visual Studio Kigurumi",
+  "version": "0.1.0",
+  "description": "V.S.K desktop design workspace",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "build:mac": "bash build-mac.sh",
+    "test": "node smoke.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.0.12",
+    "playwright-core": "^1.56.0"
+  },
+  "build": {
+    "appId": "com.elysiarealm.vsk",
+    "directories": { "output": "release" },
+    "files": ["main.cjs", "preload.cjs", "splash.html"],
+    "extraResources": [
+      { "from": "../frontend/dist", "to": "frontend", "filter": [
+        "index.html", "assets/*.{js,css,wasm}", "mediapipe-wasm/*.{js,wasm}", "models/*.{tflite,onnx}",
+        "logo.png", "apple-touch-icon.png", "favicon-32.png", "favicon.ico"
+      ] },
+      { "from": "../blender", "to": "blender", "filter": ["build_shell.py", "shell_builder/**/*.py", "params/schema.json", "params/presets/*.json"] },
+      { "from": "build/dist/vsk-service", "to": "service", "filter": ["**/*", "!**/{ref,guides,temp_style_ref,runtime}/**", "!**/settings-overrides.*", "!**/.env*"] }
+    ],
+    "mac": { "category": "public.app-category.graphics-design", "target": "dir", "identity": null }
+  }
+}

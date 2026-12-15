@@ -17,10 +17,10 @@ def test_kigcraft_watermark_marks_bottom_left_and_writes_marker(tmp_path: Path) 
     after = Image.open(image_path).convert("RGBA")
     bottom_left_before = before.crop((0, 420, 280, 600))
     bottom_left_after = after.crop((0, 420, 280, 600))
-    center_before = before.crop((300, 220, 500, 380))
-    center_after = after.crop((300, 220, 500, 380))
     assert _has_rgb_difference(bottom_left_before, bottom_left_after)
-    assert _has_rgb_difference(center_before, center_after)
+    # Glyph widths differ across system fonts. Check repeated tiles away from the corner logo.
+    for region in ((0, 0, 400, 300), (400, 0, 800, 300), (400, 300, 800, 600)):
+        assert _has_rgb_difference(before.crop(region), after.crop(region))
     assert image_path.with_name(f"{image_path.name}.watermarked").is_file()
 
 

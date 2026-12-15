@@ -132,11 +132,9 @@ def test_head_shell_front_edits_the_style_photo_only_on_the_direct_codex_path(mo
 def test_head_shell_prompts_match_the_control_references():
     for mode in ["front_design", "front_revision", "turnaround"]:
         prompt = codex._build_codex_prompt({**PAYLOAD, "generation_mode": mode})
-        # Hair must never spill onto the face (strands used to drape over the eyes and cheeks);
-        # flat strands between the eyes are fine, and only the design may cover an eye.
-        assert "lie flat against the shell and stay off the face" in prompt
-        assert "never in front of the face" in prompt
-        assert "spilling onto the shell or the face" in prompt
+        assert "ivory mounting collar" in prompt and "black metal pole" in prompt
+        assert "printed eye plates" in prompt and "parallel filaments" in prompt
+        assert "floating in mid-air" not in prompt and "clear-domed" not in prompt
         assert "Only the character design itself may put hair over an eye" in prompt
         # The mouth is paint on the surface, not a groove carved into the shell.
         assert "never a carved, engraved or incised groove" in prompt
@@ -149,7 +147,7 @@ def test_head_shell_prompts_match_the_control_references():
         assert "never from sparse ribbon-like strands" in prompt
         assert "never hatch marks, stroke lines or drawn-on anime blush" in prompt
     bridge_prompt = codex._build_codex_candidate_prompt({**PAYLOAD, "generation_mode": "front_design"}, 1, "matching")
-    assert "the face stays fully visible" in bridge_prompt
+    assert "preserve the character's fringe silhouette" in bridge_prompt
     assert "never carved into the shell" in bridge_prompt
 
 

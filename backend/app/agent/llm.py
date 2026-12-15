@@ -1,8 +1,6 @@
 """Chat LLM backends for the conversational agent.
 
-Messages use the OpenAI chat format internally (role/content/tool_calls/tool_call_id). The OpenAI-compatible
-backend sends them as-is with native function calling; the Claude Code backend renders the transcript as text
-and asks for a JSON reply, because the CLI has no client-side tool calling.
+Messages use OpenAI chat format internally. Both supported protocols use native tool calling.
 """
 
 import json
@@ -11,15 +9,15 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
-from app.core import chat_api
-from app.core.config import get_settings
-from app.generation.backends.claude_code import run_claude_code
+from app.core import anthropic, chat_api
+from app.core.config import Settings, get_settings
+from app.core.profiles import role_settings
 
 logger = logging.getLogger("uvicorn.error")
 
-AGENT_LLM_BACKENDS = {"openai_compatible", "claude_code"}
+AGENT_LLM_BACKENDS = {"openai_compatible", "anthropic"}
 
 
 @dataclass(frozen=True)
@@ -73,12 +71,46 @@ class AgentLLM(Protocol):
     ) -> AssistantTurn: ...
 
 
-def get_agent_llm() -> AgentLLM:
-    provider = get_settings().agent_llm_provider.strip().lower() or "openai_compatible"
+Effort = Literal['auto', 'low', 'medium', 'high', 'overdrive']
+
+
+@dataclass(frozen=True)
+class ChatOptions:
+    settings: Settings
+    model: str
+    effort: Effort
+
+
+def chat_options(profile_id: str, model: str, effort: Effort) -> ChatOptions:
+    settings = get_settings()
+    if profile_id:
+        library = settings._library
+        profile = next((p for p in library.profiles if p.id == profile_id and p.kind == 'llm'), None)
+        if not profile:
+            raise ValueError('unknown_chat_model')
+        library = library.model_copy(update={'selected': {**library.selected, 'agent': profile_id}})
+        defaults = settings._defaults or settings
+        settings = defaults.model_copy(update=library.overrides())
+        settings._defaults = defaults
+        settings._library = library
+    profile = settings._library.active('agent')
+    default = agent_endpoint(settings)[2]
+    if profile:
+        additional = profile.models
+    else:
+        raw = settings.agent_anthropic_models if settings.agent_llm_provider == 'anthropic' else settings.agent_llm_models
+        additional = [item.strip() for item in raw.splitlines()]
+    if model and model not in [default, *additional]:
+        raise ValueError('unknown_chat_model')
+    return ChatOptions(settings, model or default, effort)
+
+
+def get_agent_llm(options: ChatOptions | None = None) -> AgentLLM:
+    provider = (options.settings if options else get_settings()).agent_llm_provider.strip().lower() or "openai_compatible"
     if provider == "openai_compatible":
-        return OpenAICompatibleLLM()
-    if provider == "claude_code":
-        return ClaudeCodeAgentLLM()
+        return OpenAICompatibleLLM(options)
+    if provider == "anthropic":
+        return AnthropicMessagesLLM(options)
     raise AgentLLMError(
         f"Unsupported AGENT_LLM_PROVIDER={provider!r}; expected one of {sorted(AGENT_LLM_BACKENDS)}"
     )
@@ -86,6 +118,10 @@ def get_agent_llm() -> AgentLLM:
 
 class OpenAICompatibleLLM:
     name = "openai_compatible"
+
+    def __init__(self, options: ChatOptions | None = None):
+        self.options = options
+        self._tool_responses = {}
 
     async def complete(
         self,
@@ -96,12 +132,13 @@ class OpenAICompatibleLLM:
         workspace: Path,
         readable_files: list[str],
     ) -> AssistantTurn:
-        settings = get_settings()
-        base_url = settings.agent_llm_base_url.strip().rstrip("/")
-        api_key = resolve_agent_api_key(settings)
-        model = settings.agent_llm_model.strip()
+        settings = self.options.settings if self.options else get_settings()
+        base_url, api_key, model = agent_endpoint(settings)
+        effort = self.options.effort if self.options else 'auto'
+        if self.options:
+            model = self.options.model
         if not base_url or not model:
-            raise AgentLLMError("AGENT_LLM_BASE_URL and AGENT_LLM_MODEL must be set for the openai_compatible agent")
+            raise AgentLLMError("Agent API URL and model must be set")
         payload: dict[str, Any] = {
             "model": model,
             "messages": [{"role": "system", "content": system_prompt}, *map(_wire_message, messages)],
@@ -109,17 +146,38 @@ class OpenAICompatibleLLM:
         if tools:
             payload["tools"] = [tool_payload(tool) for tool in tools]
             payload["tool_choice"] = "auto"
+        if effort != 'auto':
+            payload['reasoning_effort'] = 'xhigh' if effort == 'overdrive' else effort
         try:
+            if self.name == "anthropic":
+                payload['_tool_responses'] = self._tool_responses
+                result = await anthropic.post_messages(base_url, api_key, payload, timeout=settings.agent_llm_timeout_seconds)
+                return parse_openai_message(result.message)
+            extras = parse_extra_body(settings.agent_llm_extra_body)
+            if effort != 'auto':
+                extras.pop('reasoning_effort', None)
+                extras.pop('thinking', None)
             result = await chat_api.stream_chat_completion(
                 base_url,
                 api_key,
                 payload,
-                extra_body=parse_extra_body(settings.agent_llm_extra_body),
+                extra_body=extras,
                 timeout=float(settings.agent_llm_timeout_seconds),
             )
         except chat_api.ChatAPIError as exc:
             raise AgentLLMError(f"Agent LLM {exc}") from exc
         return parse_openai_message(result.message)
+
+
+class AnthropicMessagesLLM(OpenAICompatibleLLM):
+    name = "anthropic"
+
+
+def agent_endpoint(settings: Any) -> tuple[str, str, str]:
+    settings = role_settings(settings, 'agent')
+    if getattr(settings, 'agent_llm_provider', '') == 'anthropic':
+        return anthropic.endpoint(settings)
+    return settings.agent_llm_base_url.strip().rstrip('/'), resolve_agent_api_key(settings), settings.agent_llm_model.strip()
 
 
 def tool_payload(tool: ToolSpec) -> dict[str, Any]:
@@ -130,8 +188,11 @@ def tool_payload(tool: ToolSpec) -> dict[str, Any]:
 
 
 def resolve_agent_api_key(settings: Any) -> str:
+    settings = role_settings(settings, 'agent')
+    if getattr(settings, 'agent_llm_provider', '') == 'anthropic':
+        return settings.agent_anthropic_api_key.strip()
     key = settings.agent_llm_api_key.strip()
-    if key:
+    if key or getattr(settings, '_defaults', None) is not None:
         return key
     # Same Volcengine Ark Agent Plan endpoint as the image backend: reuse its dedicated key.
     if settings.agent_llm_base_url.strip().rstrip("/") == settings.ark_base_url.strip().rstrip("/"):
@@ -195,33 +256,6 @@ CLAUDE_CODE_REPLY_FORMAT = """Reply with ONLY one JSON object and nothing else:
 {"reply": "<text shown to the user; may be empty while you call tools>",
  "tool_calls": [{"name": "<tool name>", "arguments": {...}}]}
 Use an empty tool_calls list when you are done and waiting for the user. Never invent tool names."""
-
-
-class ClaudeCodeAgentLLM:
-    name = "claude_code"
-
-    async def complete(
-        self,
-        system_prompt: str,
-        messages: list[dict[str, Any]],
-        tools: list[ToolSpec],
-        *,
-        workspace: Path,
-        readable_files: list[str],
-    ) -> AssistantTurn:
-        prompt = render_claude_code_prompt(system_prompt, messages, tools, readable_files)
-        workspace.mkdir(parents=True, exist_ok=True)
-        (workspace / "agent-prompt.md").write_text(prompt, encoding="utf-8")
-        settings = get_settings()
-        model = settings.agent_claude_code_model.strip()
-        result = await run_claude_code(
-            prompt,
-            workspace=workspace,
-            label="agent-turn",
-            job_id=f"agent-{workspace.name}",
-            model=model or None,
-        )
-        return parse_claude_code_reply(result.text)
 
 
 def render_claude_code_prompt(

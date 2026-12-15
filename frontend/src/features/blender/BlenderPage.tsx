@@ -28,7 +28,7 @@ const VALIDATE_DELAY_MS = 250;
 const POLL_MS = 1000;
 
 export function BlenderPage() {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const lang = i18n.language;
   const text = blenderText(lang);
   const queryClient = useQueryClient();
@@ -141,7 +141,7 @@ export function BlenderPage() {
   return (
     <div className="ide-home">
       <header className="ide-titlebar" style={{ height: 44 }}>
-        <Link aria-label="home" className="ide-icon-button" title="home" to="/">
+        <Link aria-label={t("workspace.home")} className="ide-icon-button" title={t("workspace.home")} to="/">
           <IconArrowLeft size={16} />
         </Link>
         <img alt="Visual Studio Kigurumi" className="h-6 w-6" src="/logo.png" />

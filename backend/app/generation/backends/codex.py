@@ -23,6 +23,7 @@ from app.generation.backends.common import (
     _local_edit_expected_dimensions,
     _output_dimensions_for_mode,
     _product_reference_paths_for_mode,
+    guide_photo,
     _require_local_edit_payload,
     _resolve_uploaded_reference_path,
     _safe_path_segment,
@@ -31,6 +32,8 @@ from app.generation.backends.common import (
 )
 from app.generation.backends.image_api import fit_cover, load_rgb
 from app.generation.backends.prompting import (
+    LOCAL_STYLE_CHECK,
+    finish_check,
     ProductReferenceKind,
     _detail_lock_heading,
     _format_detail_lock_for_prompt,
@@ -238,10 +241,24 @@ class CodexImageProvider(ImageGenerationProvider):
             normalize_generation_mode(str(prompt_payload.get("generation_mode") or "front_design"))
         )
         generation_mode = normalize_generation_mode(str(prompt_payload.get("generation_mode") or "front_design"))
+        product_paths = [] if is_local_revision else _product_reference_paths_for_mode(generation_mode, settings)
+        product_reference = product_reference_kind(generation_mode, product_paths)
+        if is_local_revision:
+            image_paths = _existing_codex_local_revision_image_paths(prompt_payload, settings, workspace)
+        else:
+            image_paths = _existing_codex_image_paths(prompt_payload, settings, product_paths[:3])
+            if product_reference == 'guide_board':
+                count = min(3, len(product_paths))
+                for index, path in enumerate(product_paths[:count]):
+                    photo = workspace / f'product-guide-{index + 1}.png'
+                    guide_photo(path).save(photo)
+                    image_paths[index - count] = photo
         prompt_text = _build_codex_prompt(
             prompt_payload,
-            product_reference_kind(generation_mode, _product_reference_paths_for_mode(generation_mode, settings)),
-            edit_style_photo=True,
+            product_reference,
+            edit_style_photo=edits_style_photo(generation_mode, product_reference),
+            guide_count=min(3, len(product_paths)) if product_reference == 'guide_board' else 0,
+            features=await _product_features(product_paths, settings) if product_reference == 'guide_board' else '',
         )
         (workspace / "prompt_payload.json").write_text(
             json.dumps(prompt_payload, ensure_ascii=False, indent=2),
@@ -249,7 +266,6 @@ class CodexImageProvider(ImageGenerationProvider):
         )
         (workspace / "prompt.md").write_text(prompt_text, encoding="utf-8")
 
-        image_paths = _codex_image_paths_for_payload(prompt_payload, settings, workspace)
         command = _build_codex_command(
             settings.codex_path, workspace, image_paths, prompt_text
         )
@@ -471,10 +487,18 @@ def _bridge_product_reference_kind(prompt_payload: dict[str, Any]) -> ProductRef
     return "matching"
 
 
+async def _product_features(paths: list[Path], settings: Any) -> str:
+    from app.generation.backends.guide_features import guide_prompt
+
+    return await guide_prompt(paths, settings)
+
+
 def _build_codex_prompt(
     prompt_payload: dict[str, Any],
     product_reference: ProductReferenceKind = "matching",
     edit_style_photo: bool = False,
+    guide_count: int = 0,
+    features: str = '',
 ) -> str:
     if _is_local_revision_payload(prompt_payload):
         return _build_codex_local_revision_prompt(prompt_payload, output_index=1)
@@ -485,7 +509,8 @@ def _build_codex_prompt(
             _image_generation_tool_requirement(),
             _tool_output_collection_note(),
             "",
-            *_codex_prompt_body(prompt_payload, generation_mode, product_reference, edit_style_photo),
+            *_codex_prompt_body(prompt_payload, generation_mode, product_reference, edit_style_photo, guide_count),
+            *([features] if features else []),
             "",
             "Produce exactly one image. Save it as:",
             "- outputs/candidate-1.webp",
@@ -525,11 +550,12 @@ def _codex_prompt_body(
     generation_mode: str,
     product_reference: ProductReferenceKind,
     edit_style_photo: bool,
+    guide_count: int = 0,
 ) -> list[str]:
     # Task first, then which attached image is which, then the user's data (as in the upstream V2 stage briefs):
     # a long detail list ahead of the task made the model redraw the 2D design instead of rendering the shell.
     return [
-        _reference_instruction_for_mode(generation_mode, product_reference, edit_style_photo),
+        _reference_instruction_for_mode(generation_mode, product_reference, edit_style_photo, guide_count),
         "",
         *_stage_prompt_for_mode(generation_mode, product_reference, edit_style_photo),
         "",
@@ -547,6 +573,7 @@ def _codex_prompt_body(
         "",
         "Composed user notes:",
         str(prompt_payload.get("user_notes") or ""),
+        finish_check(generation_mode),
     ]
 
 
@@ -567,6 +594,7 @@ def _build_codex_local_revision_prompt(prompt_payload: dict[str, Any], output_in
             "Use mask.png as the mask image.",
             "Do not generate a new image from scratch.",
             "Edit only the masked region. Do not redesign the whole character.",
+            LOCAL_STYLE_CHECK,
             "Reference images are supplemental only and must not reconstruct the full character.",
             f"The output must be exactly {width}x{height}, the same dimensions as base.png.",
             "If image generation tool mask edit is unavailable, fail without writing manifest.json.",
@@ -887,7 +915,9 @@ def _parse_codex_bridge_output(
     )
 
 
-def _existing_codex_image_paths(prompt_payload: dict[str, Any], settings: Any) -> list[Path]:
+def _existing_codex_image_paths(
+    prompt_payload: dict[str, Any], settings: Any, product_paths: list[Path] | None = None,
+) -> list[Path]:
     generation_mode = normalize_generation_mode(str(prompt_payload.get("generation_mode") or "front_design"))
     user_reference_paths: list[Path] = []
     for reference_key in prompt_payload.get("reference_keys") or []:
@@ -902,18 +932,11 @@ def _existing_codex_image_paths(prompt_payload: dict[str, Any], settings: Any) -
         raise RuntimeError("Codex generation requires at least one uploaded user reference")
     # Codex passes images without file names, so the prompt names them by position. The user's images come first and
     # the application's product-style photos last, except for the head-shell front, which edits the style photo.
-    product_paths = _product_reference_paths_for_mode(generation_mode, settings)
+    if product_paths is None:
+        product_paths = _product_reference_paths_for_mode(generation_mode, settings)
     if edits_style_photo(generation_mode, product_reference_kind(generation_mode, product_paths)):
         return [*product_paths, *user_reference_paths]
     return [*user_reference_paths, *product_paths]
-
-
-def _codex_image_paths_for_payload(
-    prompt_payload: dict[str, Any], settings: Any, workspace: Path
-) -> list[Path]:
-    if _is_local_revision_payload(prompt_payload):
-        return _existing_codex_local_revision_image_paths(prompt_payload, settings, workspace)
-    return _existing_codex_image_paths(prompt_payload, settings)
 
 
 def _existing_codex_local_revision_image_paths(

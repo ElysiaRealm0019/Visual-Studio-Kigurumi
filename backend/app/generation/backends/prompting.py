@@ -9,9 +9,14 @@ from app.prompts.safety import sanitize_user_text
 # "matching"         - the reference made for this mode (front: product-reference, turnaround: turnaround-reference)
 # "front_style_only" - turnaround fell back to the single front-view product photo
 # "none"             - no product reference image is attached
-ProductReferenceKind = Literal["matching", "front_style_only", "none"]
+ProductReferenceKind = Literal["matching", "front_style_only", "none", "guide_board"]
+GUIDE_BOARD = (
+    "Use the product guides as examples of recurring fabrication techniques: facial relief, eye construction, "
+    "paint edges, surface finish, wig styling technique and lighting. Do not copy the examples' designs, faces, "
+    "layout, number of heads, backgrounds or markings. Follow the requested output view count."
+)
 STYLE_PHOTO_IGNORE = (
-    "Ignore any support pole, mannequin, props, background objects, captions or watermark text in a style photo; the "
+    "Ignore unrelated props, background objects, captions or watermark text in a style photo; the "
     "presentation rules below decide how the head is shown."
 )
 FRONT_PRODUCT_STYLE_LINE_BASE = (
@@ -86,7 +91,42 @@ EYE_SYMMETRY_LINE = (
     "centerline, with the same size and the same shape. If a reference, draft or design shows uneven eyes (one eye "
     "higher or lower, larger or smaller, or a different shape), do not copy that asymmetry: rebuild the pair as one "
     "mirrored eye design that keeps the character's own eye style, colours, iris, lashes and expression. Symmetry "
-    "comes before copying the reference's eye placement."
+    "comes before copying the reference's eye placement. In a front view construct one master eye, reflect its "
+    "outline across the nose-to-chin axis before adding hair or decals. Match inner and outer corner heights, "
+    "lid opening, lash thickness, iris diameter and pupil baseline; keep both pupils looking straight ahead. "
+    "Keep deliberate colour differences and side-specific markings without distorting the eye geometry. "
+    "Do not mirror the hairstyle or accessories."
+)
+
+DESIGN_STYLE = (
+    "VSK 2D style: redraw every character as a clean anime production model sheet. Use crisp, smooth dark "
+    "contours, finer interior lines, solid local colours, one restrained hard-edged cel shadow tone and small "
+    "clean highlights. Hair reads as deliberate layered locks. Keep the same line-weight hierarchy, shading "
+    "and neutral white background across all views and revisions. No painterly texture, sketch strokes, "
+    "gradients, photographic lighting or rendered volume."
+)
+PRODUCT_STYLE = (
+    "VSK product style: photograph a wearable, full-size rigid animegao mask on a slim black display stand. "
+    "Show a continuous convex matte faceplate, fitted graphic eye inserts, a separately mounted fibre wig "
+    "and a short ivory mounting collar below the chin. Keep the same pale studio backdrop throughout the series. "
+    "Use supplied product features for the fabrication details and finish; never borrow an example's character, "
+    "face geometry, colours or composition."
+)
+
+
+def finish_check(mode: str) -> str:
+    style = DESIGN_STYLE if mode in CHARACTER_STAGE_PROMPTS else PRODUCT_STYLE
+    return (
+        "Final consistency check: character references and locked details define identity only, never the rendering "
+        "technique. " + style + " Check the front view before output: compare both eye boxes reflected across the "
+        "face axis and correct unequal width, height, spacing, tilt or pupil position. For angled views rotate the "
+        "same construction with natural foreshortening, never force two visible eyes in profile."
+    )
+
+
+LOCAL_STYLE_CHECK = (
+    "Match the base image's medium and finish inside the mask. Never import the rendering technique of a "
+    "supplemental image. For an eye edit match the opposite eye's scale, lid angle and pupil level where visible."
 )
 
 # How a head-shell image should look: a photograph of a physical object, not an illustration.
@@ -94,25 +134,27 @@ HEAD_SHELL_LOOK = (
     "Look: a photorealistic studio product photograph of a real, physical, hand-made kigurumi head shell wearing its wig, "
     "the kind of catalogue photo a professional maker shoots for a commission. Shot on a full-frame camera with an 85 mm "
     "lens at f/8, tack sharp across the face and fringe with only a gentle falloff toward the far hair ends, true colour, "
-    "natural dynamic range with soft highlights and open shadows, fine real-world surface texture. "
+    "natural dynamic range with soft highlights and open shadows, fine real-world surface texture. The strongest "
+    "scale cues are the real wig fibres, the thickness of the mask at the jaw and the mount beneath it. "
     "It must not read as anime art, an illustration, a 3D render, a figure, a vinyl doll or a digital painting: no outlines or ink "
-    "lines, no cel shading, no flat colour fills, no airbrushed gradients, no painted-on highlights, no glow or bloom. "
+    "lines around the face or hair, no cel shading on the shell, no glow or bloom. Graphic paint belongs on the "
+    "eye inserts, eyeliner, brows and mouth only. "
     "Anime proportions and the character's design stay, but everything is built from real materials with real depth. "
     "Studio set-up: a seamless light grey-white paper backdrop, bright soft light from the front and slightly above - "
     "a large soft-box key with gentle fill from the sides - so the face is evenly lit and easy to read, with only soft "
     "form shadows under the fringe, the wig and the chin, and at most a faint rim light separating the wig from the "
     "backdrop. Avoid dramatic side lighting: neither side of the face may fall into heavy shadow. "
     "Materials: the shell is a smooth hand-painted resin or fibreglass surface with a fine eggshell-matte paint "
-    "finish - soft and even, at most a faint satin sheen where the key light grazes it, never glossy, wet or specular - "
-    "with faint brush and sanding texture, a soft airbrushed blush across the cheeks following the design (a smooth "
+    "finish, smooth and opaque even in close-up. A broad soft gradient rolls around the cheeks toward the jaw; "
+    "a soft airbrushed blush across the cheeks follows the design (a smooth "
     "gradient only, never hatch marks, stroke lines or drawn-on anime blush), and only "
     "the shallow relief of an animegao mask (a smooth rounded face, a tiny nose tip, no "
     "modelled lips or cheekbones), so the face is a real three-dimensional object lit from the side, not a flat "
-    "drawing. The eyes are glossy clear-domed lens-like eyes set "
-    "in sculpted sockets with printed or painted irises (layered gradients and ring highlights), a visible thickness "
-    "and depth to the dome, sharp softbox reflections (catchlights) as rectangular window highlights, a dark painted "
-    "lash print along the upper dome edge, and a thin eyelid edge casting a small shadow; "
-    "never flat drawn eyes. Brows, lashes, blush and the mouth are matte paint sitting on the surface, and the mouth "
+    "drawing. The eyes are thin, gently curved printed eye plates fitted just behind shaped openings in the mask. "
+    "Each plate shows a white sclera and a large graphic iris with a crisp gradient and small printed highlights. "
+    "A dark tapered upper lash decal follows the cut edge and extends into a fine outer wing; a fine shadow under "
+    "that rim and a restrained surface reflection reveal the separate insert. No protruding glass eyeballs, "
+    "deep sockets, giant window reflections or individual human eyelashes. Brows, blush and mouth are matte paint, and the mouth "
     "in particular is one flat painted stroke flush with the shell: not carved, engraved or sculpted into it, with no "
     "groove, incised seam or dark inner shadow, at most the soft edge of the paint itself, small in the face as drawn - "
     "a thin darker stroke with tiny corner ticks, or when the design shows an open mouth a flat painted shape with a "
@@ -123,27 +165,23 @@ HEAD_SHELL_LOOK = (
     "streaks on single strands; spiky styles are built from grouped clumps, never from sparse ribbon-like strands "
     "flying apart, the roots are darker and the layers "
     "underneath fall into shadow, there is natural volume and a believable parting where the "
-    "wig meets the shell; braids show the woven strand structure with a highlight on each ridge; the fringe casts a soft "
-    "shadow on the forehead. The wig is styled to show the face: the fringe lies flat against the shell and ends at "
-    "or just above the brows, strands between the eyes hug the surface, and flyaway strands stay inside the hairstyle "
-    "silhouette instead of spilling onto the shell or the face; only the design itself may put hair over an eye. "
+    "wig meets the shell; braids show the woven strand structure with a highlight on each ridge. Show the combed "
+    "parallel filaments within each lock, tiny separations at the cut tips and real overlap between successive layers. "
+    "The fringe projects slightly from the forehead and casts narrow soft shadows along its lower edge. Keep the "
+    "designed bang length, parting and sweep even when the brows are partly covered. "
     "Colours stay true to the character, rendered with real-world tonal range, soft contact "
     "shading between hair and face, and fine surface detail everywhere."
 )
 
 # Shared by every head-shell image (front, revisions and four-view) so they all hang the same way.
 HEAD_SHELL_PRESENTATION = (
-    "Presentation: the head shell is photographed floating in mid-air, as if suspended by an invisible support. "
-    "No mount, mannequin, bust, table, floor, shelf or any other surface touches or supports it, and there is no "
-    "floor or contact shadow beneath it (at most a faint soft shadow far behind it on the backdrop). The shell is a "
-    "hollow head: below the face it simply ends at its natural jaw and opening edge, with no neck stub and no base. "
-    "The wig hangs freely under gravity: loose hair, braids, twin tails and ponytails fall straight down with "
-    "natural weight, pass beyond the bottom of the shell through open air, and never rest on, bend against or pile up on "
-    "any surface; long braids end in the air with their tips pointing down. The fringe and the side locks lie flat "
-    "against the shell and stay off the face: the fringe ends at or just above the brows, with any strands between "
-    "the eyes hugging the surface, the side locks frame the face at the sides and end around jaw level without "
-    "sweeping across the cheeks or the mouth, and long hair falls beside or behind the shell, never in front of the "
-    "face. Only the character design itself may put hair over an eye."
+    "Presentation: a full-size wearable hollow head shell displayed upright on a wig stand in a bright studio. "
+    "The faceplate ends in a clean, firm jaw edge above a short ivory mounting collar; the collar is a separate "
+    "cylindrical fixture with a lip, visibly distinct from the painted face. A slender black metal pole and small "
+    "black clamp continue vertically from its centre out of the bottom of the frame. Keep the mount in correct "
+    "perspective; hair may naturally obscure it in side or rear views. No human neck, shoulders, bust, wearer, "
+    "stand base or floor. The wig hangs under gravity beside and behind the pole, with a gap under the jaw and "
+    "subtle contact shadows at the temples. Only the character design itself may put hair over an eye."
 )
 
 WATERMARK_LINE = (
@@ -175,10 +213,10 @@ _FRONT_EARS_LINE = (
 # What the drawn design becomes on the physical product. Without it the model kept the illustration's rendering and
 # produced a shaded drawing instead of a photographed object.
 PHYSICAL_TRANSLATION_LINE = (
-    "The design is drawn art; the output is a photograph of the real object a maker builds from it. Keep what the "
+    "The character drawing is a construction blueprint. The output is a photograph of the real object a maker builds from it. Keep what the "
     "design shows (shapes, proportions, colours, eye design, hairstyle, accessories) and replace how it is drawn: the "
     "face becomes a smooth painted shell with the design's anime face proportions, the drawn eyes become "
-    "glossy domed lens eyes whose iris print copies the drawn iris, the drawn hair becomes a synthetic-fibre wig with "
+    "fitted printed eye plates whose iris artwork matches the design, the drawn hair becomes a synthetic-fibre wig with "
     "real strands, volume and shadowed under-layers, and accessories become real resin, metal or fabric parts. Never "
     "keep line art, cel shading, painted highlights or the illustration's soft airbrushed skin."
 )
@@ -186,9 +224,10 @@ PHYSICAL_TRANSLATION_LINE = (
 # Realism must stop at the materials: a kigurumi face is the drawing's anime face made solid. Without this the
 # head-shell photos drifted toward a real person (sculpted nose, lips, smaller eyes).
 ANIME_FACE_LINE = (
-    "Face: an animegao kigurumi face is the design's anime face made solid, not a human face. Keep the design's face "
-    "shape and proportions and the eyes' size, shape and placement exactly as drawn (large anime eyes, not shrunk to "
-    "human size). The nose is only a tiny rounded tip or a small painted shadow and the mouth a short painted line or "
+    "Face: one rigid, uninterrupted convex faceplate wraps from temple to temple beneath the wig. The broad, "
+    "smooth cheeks taper to a compact rounded point at the chin. Translate the character's distinctive proportions "
+    "and eye contour onto this curved surface, correcting perspective and unequal eyes. Keep large anime eyes. "
+    "The nose is only a tiny rounded projection with a soft shadow and the mouth a short painted line or "
     "small shape as drawn, painted flat on the surface: never a carved, engraved or incised groove, with no depth, "
     "inner shadow or cast shadow around it. No lips, philtrum, nostrils, cheekbones, eyelid folds or other realistic "
     "human facial anatomy. It must read as a painted mask of the drawn character, never as a real person, a cosplayer "
@@ -256,6 +295,13 @@ def _four_view_layout_line() -> str:
 def _four_view_clean_line() -> str:
     return _prompt("four_view_clean_line", _FOUR_VIEW_CLEAN_LINE)
 
+FRONT_FRAMING = (
+    "Composition: vertical catalogue photograph, not a face close-up. Step back until the full wig and all designed "
+    "accessories fit with visible space above and on both sides. Leave the lower part of the frame for the "
+    "mount, clamp, exposed pole and hanging hair. No body."
+)
+
+
 def _final_front_view_prompt() -> list[str]:
     return [
     ("You are generating one final front-view studio photograph of a finished, physical animegao kigurumi head shell "
@@ -275,20 +321,17 @@ def _final_front_view_prompt() -> list[str]:
     "",
     _head_shell_look(),
     _head_shell_presentation(),
-    ("Composition: the whole head shell, the full wig silhouette and both ears are inside the frame, centred, with clear "
-    "margins; head and wig only, no body."),
+    FRONT_FRAMING,
     "Generate the front-view image at 800x1100 resolution as a vertical portrait image.",
     "",
     "Kigurumi head requirements:",
     ("- smooth hand-painted shell with a matte (non-glossy) paint finish, a fixed expression and only the shallow "
-    "relief of an animegao mask, no realistic human skin texture; only the lens eyes are glossy"),
+    "relief of an animegao mask, no realistic human skin texture; only the eye plates show a slight reflective sheen"),
     ("- tiny nose and a simple painted mouth as drawn; the mouth is painted flush on the surface, never carved into "
     "the shell; no lips, nostrils or human facial anatomy"),
-    ("- large anime eyes as glossy clear-domed lens eyes in sculpted sockets with printed or painted irises, eyeliner "
-    "and lashes; never realistic human eyes and never flat drawn eyes"),
+    "- large fitted graphic eye inserts with clean lash decals set into the curved faceplate",
     "- wig mounted on the head shell, with realistic fiber texture and a hairstyle derived from the references or user notes",
-    ("- the face stays fully visible: the fringe lies flat and ends at or just above the brows, the side locks frame "
-    "the face at the sides, and loose strands never drape over the eyes, cheeks or mouth; only the design may cover an eye"),
+    "- preserve the character's fringe silhouette and eye visibility; do not add stray hair over the face",
     "- long loose hair must remain continuous and natural; do not create holes, missing chunks, or cutouts in the hair silhouette",
     "- the characteristic ears or horn-like appendages stay present, matched, and symmetric",
     "",
@@ -313,7 +356,7 @@ def _final_front_edit_prompt() -> list[str]:
     ("Method: use the image tool in edit mode with the style photo as the image being edited and the character design "
     "as the reference for the changes. The style photo shows a real head shell of a different character. Keep "
     "everything that makes it a real photographed object: camera and lens, studio lighting, the matte hand-painted "
-    "shell surface, the glossy domed lens eyes and the synthetic-fibre wig realism."),
+    "shell surface, the fitted printed eye plates and the synthetic-fibre wig realism."),
     ("Replace everything that makes up the character with the design: repaint the eye decals to the design's eye shape, "
     "iris colours, highlights and lash lines; repaint brows, blush and mouth to match; restyle the wig completely to "
     "the design's hairstyle, hair colours and length, removing any bun, ponytail, braid, fringe shape or colour "
@@ -329,13 +372,11 @@ def _final_front_edit_prompt() -> list[str]:
     _head_pose(),
     _eye_symmetry_line(),
     _shell_ears_line(),
-    ("Remove the stand, pole, ring and any other support from the photo. Do not show the shell's bottom opening or a "
-    "neck tube: the face ends at the chin and the wig falls freely below it."),
+    "Keep the display stand directly under the shell; the wig falls freely around it.",
     "",
     _head_shell_look(),
     _head_shell_presentation(),
-    ("Composition: the whole head shell, the full wig silhouette and both ears are inside the frame, centred, with clear "
-    "margins; head and wig only, no body."),
+    FRONT_FRAMING,
     "Generate the front-view image at 800x1100 resolution as a vertical portrait image.",
     "",
     _watermark_line(),
@@ -371,7 +412,7 @@ def _final_turnaround_prompt() -> list[str]:
     "anywhere, infer them conservatively from the front and the visible hair; do not invent new accessories or a "
     "different hairstyle."),
     _no_imposed_hairstyle_line(),
-    _eye_symmetry_line(),
+    "Front panel only: " + _eye_symmetry_line(),
     _turnaround_product_style_line(),
     "",
     _four_view_layout_line(),
@@ -395,9 +436,10 @@ def _character_sheet_common() -> list[str]:
     return [
     ("This is stage 1 of the kigurumi workflow: a clean 2D character design sheet of the head. It is NOT the physical "
     "head shell yet; the user will edit and approve this design, and the head shell will be generated from it later."),
-    ("The user's reference images are the source of truth. Reproduce the character faithfully: head and face "
+    ("The user's reference images define identity only. Reconstruct the character faithfully: head and face "
     "proportions, eye shape, iris colour and highlights, eyebrows, expression and temperament, hair colour and length, "
-    "every distinctive hair structure, ear shape, size, placement and colour, and the drawing style of the source. "
+    "every distinctive hair structure, ear shape, size, placement and colour. Discard the source artist's "
+    "brushwork, line quality, lighting, shading, perspective distortion and rendering medium. "
     "Do not invent features that are not in the references and do not average the character into a generic face."),
     _hair_fidelity_line(),
     _no_imposed_hairstyle_line(),
@@ -406,9 +448,7 @@ def _character_sheet_common() -> list[str]:
     "those items hide so that it is consistent with the visible hair; infer hidden hair structure conservatively. Keep "
     "only the small accessories that belong to the character identity (hairpins, ribbons, earrings, small ornaments), "
     "placed where they sit on the head."),
-    ("Medium: keep the source rendering. For illustrated sources draw a flat 2D illustration with clean lines. Do not "
-    "turn it into a realistic, 3D, doll, figure or cosplay image, do not moe-ify the face, and do not add 3D depth or "
-    "realistic shading."),
+    DESIGN_STYLE,
     "Background: plain pure white with even lighting, no shadow, no frame, no labels.",
     "Do not render a physical product: no kigurumi shell, foam, seams, wig fibres, studio photograph or realistic human skin.",
 ]
@@ -436,10 +476,11 @@ def _character_revision_prompt() -> list[str]:
     "You are revising one front-view 2D character design of the character's head.",
     "",
     ("The primary attached image is the current design draft and is authoritative, including any manual edits. Keep it "
-    "as close as possible: same character, face, eyes, expression, hairstyle, colors, framing, and drawing style. Apply "
+    "as close as possible: same character, face, eyes, expression, hairstyle, colors and framing. Apply "
     "only the changes the user asks for or that the annotations drawn on the draft point out, then remove those "
     "annotation marks."),
     *_character_sheet_common(),
+    _head_pose(),
     _eye_symmetry_line(),
     "",
     "Generate the front-view image at 800x1100 resolution as a vertical portrait image.",
@@ -457,7 +498,7 @@ def _character_turnaround_prompt() -> list[str]:
     "and design and apply only the requested changes. Use any other attached images only to clarify details the primary "
     "image does not show, such as the back of the hair."),
     *_character_sheet_common(),
-    _eye_symmetry_line(),
+    "Front panel only: " + _eye_symmetry_line(),
     "",
     _four_view_layout_line(),
     "Every view must show the same design; the back view must show a plausible continuation of the visible hairstyle.",
@@ -568,7 +609,7 @@ def _stage_prompt_for_mode(
         front_prompt = _final_front_view_prompt()
         lines = front_prompt if AI_OUTPUT_LANDMARKS_ENABLED else front_prompt[:-5]
         style_line, view = _front_product_style_line(), "front"
-    replacement = _style_line_replacements().get((view, product_reference))
+    replacement = GUIDE_BOARD if product_reference == 'guide_board' else _style_line_replacements().get((view, product_reference))
     if replacement is None:
         return lines
     return [replacement if line == style_line else line for line in lines]
@@ -594,7 +635,8 @@ def _detail_lock_heading(generation_mode: str) -> str:
 
 
 def _reference_instruction_for_mode(
-    generation_mode: str, product_reference: ProductReferenceKind = "matching", edit_style_photo: bool = False
+    generation_mode: str, product_reference: ProductReferenceKind = "matching", edit_style_photo: bool = False,
+    guide_count: int = 0,
 ) -> str:
     if generation_mode in CHARACTER_STAGE_PROMPTS:
         return (
@@ -621,7 +663,9 @@ def _reference_instruction_for_mode(
         )
         + "They are the only source of the character. "
     )
-    if product_reference == "none":
+    if product_reference == 'guide_board':
+        style = f'The final {guide_count or 1} attachment(s) are product guides for fabrication and finish only. '
+    elif product_reference == "none":
         style = (
             "No finished-product style photo is attached; follow the written requirements for the physical kigurumi "
             "head shell look. "
@@ -638,7 +682,7 @@ def _reference_instruction_for_mode(
             style = (
                 "STYLE REFERENCE (added by the application, not by the user): the last attached image is a photo of a "
                 "finished kigurumi head shell of a different character. Use it only for the physical look: shell "
-                "material and paint, lens eyes, wig fibre realism and studio lighting. "
+                "material and paint, printed eye plates, wig fibre realism and studio lighting. "
             )
         style += (
             "Never copy its character, face, colours, hairstyle, accessories or framing, and never treat it as the "

@@ -1,3 +1,4 @@
+import { transitionLayout } from "../../app/motion";
 import {
   IconArrowLeft,
   IconDeviceFloppy,
@@ -19,6 +20,7 @@ import {
   deleteAssistantMessage,
   isTurnaroundRole,
   regenerateLastTurn,
+  retryImage,
   prepareUpload,
   renameConversation,
   saveManualVersion,
@@ -33,6 +35,7 @@ import {
   type DesignImage,
 } from "../agent/agentApi";
 import { useConversation } from "../agent/useConversation";
+import { useChatOptions } from "../agent/ChatOptions";
 import { editorTools, type EditorTool } from "../editor/components/EditorToolRail";
 import {
   EditorWorkspace,
@@ -97,6 +100,7 @@ export function WorkspacePage() {
   const { projectId = null } = useParams();
   const queryClient = useQueryClient();
   const { conversation, events, running, setRunning, loadError, refresh } = useConversation(projectId);
+  const chat = useChatOptions(projectId);
 
   const [activity, setActivity] = useState<Activity>("explorer");
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -265,7 +269,7 @@ export function WorkspacePage() {
     try {
       const prepared = await Promise.all(files.map((file) => prepareUpload(file)));
       setRunning(true);
-      await sendMessage(projectId, { text, files: prepared, ...extra });
+      await sendMessage(projectId, { text, files: prepared, ...extra }, chat.selection);
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       return true;
     } catch (error) {
@@ -281,12 +285,13 @@ export function WorkspacePage() {
     return t(`agent.errors.${code}`, { defaultValue: t("agent.errors.generic", { message: code }) });
   }
 
-  async function regenerate() {
-    if (!projectId) return;
+  async function regenerate(imageId?: string) {
+    if (!projectId || running) return;
     setSendError(null);
     try {
       setRunning(true);
-      await regenerateLastTurn(projectId);
+      if (imageId) await retryImage(projectId, imageId);
+      else await regenerateLastTurn(projectId, chat.selection);
       await refresh();
     } catch (error) {
       setRunning(false);
@@ -433,7 +438,7 @@ export function WorkspacePage() {
           void queryClient.invalidateQueries({ queryKey: ["projects"] });
         }}
         onOpenVersion={(id) => openVersion(id)}
-        onToggleAgent={() => setAgentOpen((open) => !open)}
+        onToggleAgent={() => transitionLayout(() => setAgentOpen((open) => !open))}
       />
 
       <div className="ide-body">
@@ -443,7 +448,7 @@ export function WorkspacePage() {
             icon={<IconFiles size={20} />}
             label={t("workspace.explorerShort")}
             title={t("workspace.explorer")}
-            onClick={() => selectActivity("explorer")}
+            onClick={() => transitionLayout(() => selectActivity("explorer"))}
           />
           <div className="ide-activity-divider" />
           {editorTools.map((tool) => {
@@ -456,7 +461,7 @@ export function WorkspacePage() {
                 icon={<Icon size={19} />}
                 key={tool.key}
                 label={t(`workspace.tools.${tool.key}`)}
-                onClick={() => selectActivity(tool.key)}
+                onClick={() => transitionLayout(() => selectActivity(tool.key))}
               />
             );
           })}
@@ -600,6 +605,7 @@ export function WorkspacePage() {
           <>
             <AgentResizeHandle onWidthChange={setAgentWidth} />
             <AgentPanel
+              chat={chat}
               conversation={conversation}
               events={events}
               onApprove={(imageId) => {
@@ -616,6 +622,7 @@ export function WorkspacePage() {
               onFilesChange={setPendingFiles}
               onOpenImage={setLightboxUrl}
               onRegenerate={() => void regenerate()}
+              onRetryImage={correctingEyes ? undefined : (id) => void regenerate(id)}
               onOpenVersion={(id) => openVersion(id)}
               onSend={(text, files) => sendChat(text, files)}
               onStop={() => projectId && void cancelRun(projectId)}
@@ -768,7 +775,7 @@ function TitleBar({
       <Link aria-label={t("workspace.home")} className="ide-icon-button" title={t("workspace.home")} to="/">
         <IconArrowLeft size={16} />
       </Link>
-      <img alt="Visual Studio Kigurumi" className="h-5 w-5" src="/logo.png" />
+      <img alt="Visual Studio Kigurumi" className="h-6 w-6" src="/logo.png" />
       <div className="ide-titlebar-title">
         <Link className="hover:text-[var(--ide-text)]" to="/">
           {t("workspace.projects")}

@@ -70,11 +70,16 @@ async def test_export_import_round_trip(agent_env, async_client, monkeypatch):  
     await send(async_client, conversation_id, files=1)
     original = (await async_client.get(f"/api/agent/conversations/{conversation_id}")).json()
 
+    saved = await async_client.put('/api/settings', json={'values': {'ark_api_key': 'local-export-test-only'}})
+    assert saved.status_code == 200
     export = await async_client.get(f"/api/agent/conversations/{conversation_id}/export")
     assert export.status_code == 200
     assert export.headers["content-type"] == "application/zip"
     assert export.headers["content-disposition"].startswith('attachment; filename="')
-    names = zipfile.ZipFile(io.BytesIO(export.content)).namelist()
+    with zipfile.ZipFile(io.BytesIO(export.content)) as archive:
+        names = archive.namelist()
+        assert all(b'local-export-test-only' not in archive.read(name) for name in names)
+        assert not any('settings-overrides' in name or 'guides/' in name for name in names)
     assert "vsk-project.json" in names and "project.json" in names
     # Fixture-provider outputs live in the shared fixtures dir instead of runtime/generated, so only the
     # assets (uploads + clean version pixels) are guaranteed here.

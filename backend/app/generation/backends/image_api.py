@@ -24,6 +24,8 @@ from app.core.paths import resolve_repo_path
 from app.generation.backends.common import (
     _is_local_revision_payload,
     _product_reference_paths_for_mode,
+    guide_board,
+    guide_photo,
     _require_local_edit_payload,
     _resolve_uploaded_reference_path,
     _safe_path_segment,
@@ -70,6 +72,7 @@ class PreparedRequest:
     prompt: str
     images: list[Image.Image]
     finalize: Callable[[Path, Path], tuple[int, int]]
+    guide_paths: tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -77,6 +80,7 @@ class ApiRequest:
     url: str
     headers: dict[str, str]
     payload: dict[str, Any]
+    files: list[tuple[str, tuple[str, bytes, str]]] | None = None
 
 
 class HttpImageBackend(ImageGenerationProvider):
@@ -154,6 +158,18 @@ class HttpImageBackend(ImageGenerationProvider):
             prepared = prepare_local_revision(prompt_payload, settings)
         else:
             prepared = prepare_generation(prompt_payload, settings, generation_mode, self.reference_limit(settings))
+        if prepared.guide_paths:
+            from app.generation.backends.guide_features import guide_prompt
+
+            summary = await guide_prompt(list(prepared.guide_paths), settings)
+            if summary:
+                roles, _, body = prepared.prompt.partition('\n\n')
+                prepared.prompt = roles + summary + '\n\n' + body
+            (workspace / 'product-guides.json').write_text(json.dumps({
+                'total': len(prepared.guide_paths),
+                'visuals': [path.name for path in prepared.guide_paths[:3]],
+                'summary_used': bool(summary),
+            }, ensure_ascii=False, indent=2), encoding='utf-8')
         (workspace / "prompt.md").write_text(prepared.prompt, encoding="utf-8")
 
         async with create_http_client(self.timeout_seconds(settings)) as client:
@@ -194,7 +210,11 @@ class HttpImageBackend(ImageGenerationProvider):
         for attempt in range(max_retries + 1):
             started_at = time.monotonic()
             try:
-                response = await client.post(api_request.url, headers=api_request.headers, json=api_request.payload)
+                if api_request.files:
+                    response = await client.post(api_request.url, headers=api_request.headers,
+                                                 data=api_request.payload, files=api_request.files)
+                else:
+                    response = await client.post(api_request.url, headers=api_request.headers, json=api_request.payload)
             except httpx.ReadTimeout as exc:
                 # The server accepted the job but never answered; retrying would multiply the wait without
                 # changing the outcome, so fail with a clear message instead.
@@ -306,7 +326,38 @@ def prepare_generation(
         roles = ["approved_front"]
     product_paths = _product_reference_paths_for_mode(generation_mode, settings)
     product_reference = product_reference_kind(generation_mode, product_paths)
-    if edits_style_photo(generation_mode, product_reference) and max_images >= 2:
+    guides = tuple(product_paths) if product_reference == 'guide_board' else ()
+    if guides and generation_mode == 'front_design':
+        # Keep the full design first. Present the guides as one neutral material
+        # sample rather than three competing portraits, even on multi-image APIs.
+        material = _material_samples(guides[:3])
+        if max_images == 1:
+            target = images[0]
+            material = downscale(material, max(1, target.width // 2))
+            combined = Image.new('RGB', (target.width + material.width + 16, target.height), 'white')
+            combined.paste(target)
+            combined.paste(material, (target.width + 16, (target.height - material.height) // 2))
+            images = [combined]
+            roles = ['combined_design']
+        else:
+            images.append(material)
+            roles.append('material_samples')
+    elif guides and max_images == 1:
+        images = [contact_sheet([images[0], guide_board(list(guides[:3]))])]
+        roles = ['combined_design' if is_design else 'combined_front']
+    elif len(images) >= max_images:
+        product_reference = 'none'
+    elif guides:
+        # Preserve a slot for supplemental identity references on constrained APIs.
+        photos = guides[:3]
+        slots = max_images - len(images) - int(bool(others) and max_images > 2)
+        if len(photos) <= slots:
+            images.extend(guide_photo(path) for path in photos)
+            roles.extend(['guide_board'] * len(photos))
+        else:
+            images.append(guide_board(list(photos)))
+            roles.append('guide_board')
+    elif edits_style_photo(generation_mode, product_reference) and max_images >= 2:
         # The finished-product photo becomes the image being edited (Image 1); the design follows as Image 2.
         style = load_rgb(product_paths[0])
         images.insert(0, pad_to_ratio(style, target_ratio, edge_color(style)))
@@ -338,6 +389,7 @@ def prepare_generation(
         prompt=build_image_prompt(prompt_payload, roles, generation_mode, product_reference),
         images=images,
         finalize=_finalize_turnaround if is_turnaround else _finalize_front,
+        guide_paths=guides,
     )
 
 
@@ -380,7 +432,11 @@ def prepare_local_revision(prompt_payload: dict, settings: Any) -> PreparedReque
 
 
 def _finalize_front(raw_path: Path, final_path: Path) -> tuple[int, int]:
-    image = fit_cover(load_rgb(raw_path), (FRONT_OUTPUT_WIDTH, FRONT_OUTPUT_HEIGHT))
+    image = load_rgb(raw_path)
+    # Some compatible endpoints return square images even for portrait requests.
+    # Preserve the full wig and accessories instead of trimming the sides.
+    image = pad_to_ratio(image, FRONT_OUTPUT_WIDTH / FRONT_OUTPUT_HEIGHT, fill=edge_color(image))
+    image = image.resize((FRONT_OUTPUT_WIDTH, FRONT_OUTPUT_HEIGHT), Image.Resampling.LANCZOS)
     image.save(final_path, format="WEBP", quality=95)
     return image.size
 
@@ -461,6 +517,21 @@ def fit_cover(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     left = (resized.width - target_width) // 2
     top = (resized.height - target_height) // 2
     return resized.crop((left, top, left + target_width, top + target_height))
+
+
+def _material_samples(paths: tuple[Path, ...]) -> Image.Image:
+    # Sample the fringe/cheek transition off-centre. Avoid whole faces, mouths,
+    # silhouettes and colour palettes from unrelated characters.
+    samples = []
+    for path in paths:
+        photo = guide_photo(path)
+        w, h = photo.size
+        side = min(w, h)
+        x, y = w / 2, h * .4
+        left, top = int(x - .24 * side), int(y - .23 * side)
+        box = (left, top, max(left + 1, round(x - .035 * side)), max(top + 1, round(y + .13 * side)))
+        samples.append(photo.crop(box).convert('L').convert('RGB'))
+    return downscale(contact_sheet(samples), 576)
 
 
 def contact_sheet(images: list[Image.Image]) -> Image.Image:

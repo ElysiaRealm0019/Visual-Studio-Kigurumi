@@ -209,9 +209,9 @@ jsdom 无法出像素，本轮用真实管线做了人眼比对：
 
 - 入口：首页和工作区标题栏的齿轮按钮，路由 `/settings`。
 - 可切换：对话助手 LLM（`AGENT_LLM_PROVIDER` 及 API 地址/模型）、参考图分析 LLM（`LLM_PROVIDER`）、生图后端（`IMAGE_PROVIDER` 及 SiliconFlow/Ark 模型名）。
-- 后端：`GET/PUT/DELETE /api/settings`（`backend/app/settings/router.py`）。修改写入 `RUNTIME_SETTINGS_PATH`（默认 `runtime/settings-overrides.json`，已被 gitignore），`get_settings()` 把它叠加在 `.env` 之上；PUT 传 `null` 删除单项覆盖，DELETE 全部恢复为 `.env`。
+- 后端：`GET/PUT/DELETE /api/settings`（`backend/app/settings/router.py`）。修改写入本机用户目录，源码启动可用 `RUNTIME_SETTINGS_PATH` 覆盖，具体位置见 README。`get_settings()` 把它叠加在 `.env` 之上；PUT 传 `null` 删除单项覆盖，DELETE 恢复默认值并保留连接库。
 - 可编辑字段白名单在 `config.py` 的 `EDITABLE_SETTINGS`，包括各后端的地址、模型名，以及 API Key（`agent_llm_api_key`、`siliconflow_api_key`、`ark_api_key`、`codex_bridge_token`）。
-- API Key 只写不读（`SECRET_SETTINGS`）：GET 只返回 `secrets.{key}.set/source/hint`（是否设置、来自 .env 还是本页、末 4 位），页面输入框留空表示不改；“清除本页保存的 Key”发 `null`，回落到 .env。Key 以明文存在 `runtime/settings-overrides.json`，**发布/打包前要连同 .env 一起清掉**。
+- API Key 只写不读（`SECRET_SETTINGS`）：GET 只返回 `secrets.{key}.set/source/hint`（是否设置、来自 .env 还是本页、末 4 位），页面输入框留空表示不改；“清除本页保存的 Key”发 `null`，回落到 .env。Key 以明文保存在本机，`.env`、`settings-overrides.json` 和引导图均不分发。
 - 页面同时显示各后端是否就绪（key 是否存在、`codex`/`claude` 命令是否可执行）。
 - `APP_ENV=production` 时只读（PUT/DELETE 返回 403）；`fixture` 选项只在允许测试样例时出现。
 - 测试：`tests/conftest.py` 的 autouse fixture 把 `RUNTIME_SETTINGS_PATH` 指到临时目录，避免本机保存的设置影响测试。

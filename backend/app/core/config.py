@@ -3,11 +3,16 @@ import logging
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import PrivateAttr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.profiles import ProfileLibrary
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    _library: ProfileLibrary = PrivateAttr(default_factory=ProfileLibrary)
+    _defaults: 'Settings | None' = PrivateAttr(default=None)
 
     app_env: str = "development"
     generation_provider: str = "fixture"
@@ -58,6 +63,17 @@ class Settings(BaseSettings):
     ark_max_retries: int = 2
     ark_max_input_side: int = 2048
     ark_workspace_dir: str = "runtime/ark"
+    openai_image_base_url: str = "https://api.openai.com/v1"
+    openai_image_model: str = "gpt-image-1"
+    openai_image_api_key: str = ""
+    agent_anthropic_base_url: str = "https://api.anthropic.com/v1"
+    agent_anthropic_model: str = "claude-sonnet-4-6"
+    agent_anthropic_models: str = ""
+    agent_llm_models: str = ""
+    agent_anthropic_api_key: str = ""
+    analysis_anthropic_base_url: str = ""
+    analysis_anthropic_model: str = ""
+    analysis_anthropic_api_key: str = ""
     agent_llm_provider: str = "openai_compatible"
     agent_llm_base_url: str = "https://ark.cn-beijing.volces.com/api/plan/v3"
     agent_llm_api_key: str = ""
@@ -93,7 +109,7 @@ class Settings(BaseSettings):
     # Sparse prompt overrides (any subset of the registry keys); re-read on change, no restart needed.
     prompts_file: str = "runtime/prompts.json"
     # Values changed on the settings page; they override .env until reset.
-    runtime_settings_path: str = "runtime/settings-overrides.json"
+    runtime_settings_path: str = ""
     # Head-shell builds (blender/build_shell.py). The 3D page is disabled until the base .blend is set.
     blender_path: str = "blender"
     blender_shell_blend: str = ""
@@ -104,41 +120,50 @@ class Settings(BaseSettings):
 
 
 # Fields the settings page may change, with their allowed values (None = free text).
+LLM_PROTOCOLS = ("openai_compatible", "anthropic")
+IMAGE_PROVIDERS = ("ark", "openai_compatible", "codex")
 EDITABLE_SETTINGS: dict[str, tuple[str, ...] | None] = {
-    "agent_llm_provider": ("openai_compatible", "claude_code"),
+    "agent_llm_provider": LLM_PROTOCOLS,
     "agent_llm_base_url": None,
     "agent_llm_model": None,
+    "agent_llm_models": None,
+    "agent_anthropic_models": None,
     "agent_llm_extra_body": None,
-    "agent_claude_code_model": None,
-    "llm_provider": ("openai_compatible", "codex", "claude_code", "fixture"),
+    "llm_provider": LLM_PROTOCOLS,
     "analysis_llm_base_url": None,
     "analysis_llm_model": None,
-    "image_provider": ("codex", "codex_bridge", "siliconflow", "ark", "fixture"),
-    "siliconflow_base_url": None,
-    "siliconflow_image_model": None,
+    "image_provider": IMAGE_PROVIDERS,
+    "openai_image_base_url": None,
+    "openai_image_model": None,
+    "openai_image_api_key": None,
+    "agent_anthropic_base_url": None,
+    "agent_anthropic_model": None,
+    "agent_anthropic_api_key": None,
+    "analysis_anthropic_base_url": None,
+    "analysis_anthropic_model": None,
+    "analysis_anthropic_api_key": None,
     "ark_base_url": None,
     "ark_image_model": None,
-    "codex_bridge_url": None,
     "agent_llm_api_key": None,
     "analysis_llm_api_key": None,
-    "siliconflow_api_key": None,
     "ark_api_key": None,
-    "codex_bridge_token": None,
 }
 # Write-only fields: the API reports whether they are set, never their value.
-SECRET_SETTINGS = frozenset(
-    {"agent_llm_api_key", "analysis_llm_api_key", "siliconflow_api_key", "ark_api_key", "codex_bridge_token"}
-)
+SECRET_SETTINGS = frozenset(key for key in EDITABLE_SETTINGS if key.endswith("_api_key"))
 MAX_SETTING_CHARS = 300
 
 
 def runtime_settings_file(settings: Settings) -> Path:
-    from app.core.paths import resolve_repo_path
+    from app.core.paths import resolve_repo_path, user_settings_path
 
-    return resolve_repo_path(settings.runtime_settings_path)
+    if settings.runtime_settings_path:
+        return resolve_repo_path(settings.runtime_settings_path)
+    return user_settings_path()
 
 
 def valid_setting(key: str, value: object) -> bool:
+    if key in ('agent_llm_models', 'agent_anthropic_models'):
+        return isinstance(value, str) and len(value) <= 10000 and all(len(m) <= 300 for m in value.splitlines())
     if key not in EDITABLE_SETTINGS or not isinstance(value, str) or len(value) > MAX_SETTING_CHARS:
         return False
     if key in SECRET_SETTINGS and (not value.strip() or any(char.isspace() for char in value.strip())):
@@ -154,7 +179,7 @@ def valid_setting(key: str, value: object) -> bool:
     return allowed is None or value in allowed
 
 
-def load_runtime_overrides(settings: Settings) -> dict[str, str]:
+def load_runtime_config(settings: Settings) -> dict:
     path = runtime_settings_file(settings)
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -165,11 +190,22 @@ def load_runtime_overrides(settings: Settings) -> dict[str, str]:
         return {}
     if not isinstance(raw, dict):
         return {}
-    return {key: value.strip() for key, value in raw.items() if valid_setting(key, value)}
+    return raw
+
+
+def load_runtime_overrides(settings: Settings) -> dict[str, str]:
+    return {key: value.strip() for key, value in load_runtime_config(settings).items() if valid_setting(key, value)}
 
 
 @lru_cache
 def get_settings() -> Settings:
     settings = Settings()
-    overrides = load_runtime_overrides(settings)
-    return settings.model_copy(update=overrides) if overrides else settings
+    raw = load_runtime_config(settings)
+    overrides = {key: value.strip() for key, value in raw.items() if valid_setting(key, value)}
+    defaults = settings.model_copy(update=overrides)
+    library = ProfileLibrary.model_validate(raw.get('library', {}))
+    effective = defaults.model_copy(update=library.overrides())
+    effective._library = library
+    if library.selected:
+        effective._defaults = defaults
+    return effective

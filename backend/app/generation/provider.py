@@ -1,6 +1,6 @@
-from app.core.config import Settings, get_settings
+from app.core.config import IMAGE_PROVIDERS, LLM_PROTOCOLS, Settings, get_settings
+from app.generation.backends.openai_image import OpenAIImageBackend
 from app.generation.backends.ark import ArkImageBackend
-from app.generation.backends.claude_code import ClaudeCodeLLMBackend
 from app.generation.backends.codex import (
     CodexBridgeImageProvider,
     CodexImageProvider,
@@ -11,7 +11,6 @@ from app.generation.backends.codex import (
 from app.generation.backends.fixture import FixtureImageProvider, MockProvider
 from app.generation.backends.openai_compatible import OpenAICompatibleLLMBackend
 from app.generation.backends.prompting import _format_detail_lock_for_prompt
-from app.generation.backends.siliconflow import SiliconFlowImageBackend
 from app.generation.backends.types import (
     ImageGenerationProvider,
     ProviderOutput,
@@ -27,7 +26,6 @@ from app.generation.detail_analysis import (
 
 __all__ = [
     "ArkImageBackend",
-    "ClaudeCodeLLMBackend",
     "CodexBridgeImageProvider",
     "CodexImageProvider",
     "CompositeProvider",
@@ -39,7 +37,7 @@ __all__ = [
     "ProviderUsage",
     "ReferenceRejectedError",
     "ReferenceSafetyResult",
-    "SiliconFlowImageBackend",
+    "OpenAIImageBackend",
     "_build_codex_candidate_prompt",
     "_build_codex_prompt",
     "_format_detail_lock_for_prompt",
@@ -48,8 +46,8 @@ __all__ = [
     "resolve_backend_names",
 ]
 
-LLM_BACKENDS = {"fixture", "codex", "claude_code", "openai_compatible"}
-IMAGE_BACKENDS = {"fixture", "codex", "codex_bridge", "siliconflow", "ark"}
+LLM_BACKENDS = {"fixture", "codex", *LLM_PROTOCOLS}
+IMAGE_BACKENDS = {"fixture", "codex_bridge", *IMAGE_PROVIDERS}
 _LEGACY_BACKENDS: dict[str, tuple[str, str]] = {
     "fixture": ("fixture", "fixture"),
     "mock": ("fixture", "fixture"),
@@ -107,6 +105,10 @@ class CompositeProvider(ImageGenerationProvider):
 
 
 def resolve_backend_names(settings: Settings) -> tuple[str, str]:
+    if settings.app_env == "desktop":
+        if settings.llm_provider not in LLM_PROTOCOLS or settings.image_provider not in IMAGE_PROVIDERS:
+            raise ValueError("Unsupported desktop backend")
+        return settings.llm_provider, settings.image_provider
     configured = settings.generation_provider.strip().lower()
     if configured not in _LEGACY_BACKENDS:
         raise ValueError(f"Unsupported generation provider: {settings.generation_provider}")
@@ -123,20 +125,18 @@ def resolve_backend_names(settings: Settings) -> tuple[str, str]:
 def _build_llm_backend(name: str) -> ImageGenerationProvider:
     if name == "fixture":
         return FixtureImageProvider()
-    if name == "claude_code":
-        return ClaudeCodeLLMBackend()
-    if name == "openai_compatible":
+    if name in LLM_PROTOCOLS:
         return OpenAICompatibleLLMBackend()
     return CodexImageProvider()
 
 
 def _build_image_backend(name: str) -> ImageGenerationProvider:
+    if name == "openai_compatible":
+        return OpenAIImageBackend()
     if name == "fixture":
         return FixtureImageProvider()
     if name == "codex_bridge":
         return CodexBridgeImageProvider()
-    if name == "siliconflow":
-        return SiliconFlowImageBackend()
     if name == "ark":
         return ArkImageBackend()
     return CodexImageProvider()

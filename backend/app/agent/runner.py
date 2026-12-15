@@ -7,7 +7,7 @@ import shutil
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.agent.llm import AgentLLMError, AssistantTurn, ToolCall, get_agent_llm
+from app.agent.llm import AgentLLMError, AssistantTurn, ChatOptions, ToolCall, get_agent_llm
 from app.agent.store import Conversation, conversation_store
 from app.agent.tools import GENERATION_TOOLS, TOOL_SPECS, ToolContext, ToolError, run_tool
 from app.core.config import get_settings
@@ -73,9 +73,9 @@ class AgentRunner:
         task = self._tasks.get(conversation_id)
         return task is not None and not task.done()
 
-    def start(self, conversation: Conversation) -> None:
+    def start(self, conversation: Conversation, options: ChatOptions | None = None) -> None:
         self._cancelled.discard(conversation.id)
-        self._tasks[conversation.id] = asyncio.create_task(self._run_safely(conversation, self._run))
+        self._tasks[conversation.id] = asyncio.create_task(self._run_safely(conversation, lambda c: self._run(c, options)))
 
     def start_direct(
         self,
@@ -126,9 +126,9 @@ class AgentRunner:
             self._cancelled.discard(conversation.id)
             await conversation_store.emit(conversation, "run_state", status=conversation.status)
 
-    async def _run(self, conversation: Conversation) -> None:
+    async def _run(self, conversation: Conversation, options: ChatOptions | None = None) -> None:
         settings = get_settings()
-        llm = get_agent_llm()
+        llm = get_agent_llm(options) if options else get_agent_llm()
         generations = 0
         for _ in range(max(1, settings.agent_max_steps_per_turn)):
             if conversation.id in self._cancelled:

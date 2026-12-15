@@ -78,7 +78,7 @@ async def test_codex_bridge_provider_posts_sanitized_job_to_bridge(monkeypatch):
     assert "keep green hair tips" in payload["prompt_text"]
     assert "front-view studio photograph of a finished, physical kigurumi head shell" in payload["prompt_text"]
     assert "Produce exactly one image for candidate 1" in payload["prompt_text"]
-    assert "stand" not in payload["prompt_text"].lower()
+    assert "black metal pole" in payload["prompt_text"]
 
 
 async def test_codex_bridge_provider_rejects_wrong_candidate_response_count(monkeypatch):
@@ -138,7 +138,7 @@ def test_codex_prompt_requires_single_front_design_image():
     assert "outputs/candidate-1.webp" in prompt_text
     assert "candidate-2.webp" not in prompt_text
     assert "800x1100" in prompt_text
-    assert "stand" not in prompt_text.lower()
+    assert "black metal pole" in prompt_text
     assert "long loose hair must remain continuous" in prompt_text
 
 
@@ -164,11 +164,11 @@ def test_codex_prompt_supports_single_front_design_stage():
     assert "candidate-2.webp" not in prompt_text
     assert "Output only one front-view head shell photograph" in prompt_text
     assert "800x1100" in prompt_text
-    assert "stand" not in prompt_text.lower()
+    assert "black metal pole" in prompt_text
     assert "long loose hair must remain continuous" in prompt_text
 
 
-def test_codex_prompt_does_not_request_stands_for_turnaround():
+def test_codex_prompt_keeps_the_same_mount_for_turnaround():
     prompt_text = provider_module._build_codex_prompt(
         {
             "character_session_id": "session-a",
@@ -181,5 +181,5 @@ def test_codex_prompt_does_not_request_stands_for_turnaround():
         }
     )
 
-    assert "stand" not in prompt_text.lower()
+    assert "ivory mounting collar" in prompt_text and "black metal pole" in prompt_text
     assert "long loose hair must stay continuous" in prompt_text

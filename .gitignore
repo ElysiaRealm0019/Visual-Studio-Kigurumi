@@ -1,3 +1,44 @@
+# Track source, documentation and explicitly required build/test inputs only.
+*
+!*/
+!*.py
+!*.ts
+!*.tsx
+!*.js
+!*.mjs
+!*.cjs
+!*.css
+!*.html
+!*.sh
+!*.ps1
+!*.md
+!/.gitignore
+!/.env.example
+!/LICENSE
+!/docker-compose.yml
+!/backend/Dockerfile
+!/backend/pyproject.toml
+!/backend/app/static/fixtures/.gitkeep
+!/backend/app/static/fixtures/kigurumi-candidate-[1-4].webp
+!/frontend/.dockerignore
+!/frontend/Dockerfile
+!/frontend/nginx.conf
+!/frontend/tsconfig.json
+!/frontend/package*.json
+!/desktop/package*.json
+!/frontend/public/apple-touch-icon.png
+!/frontend/public/favicon-32.png
+!/frontend/public/favicon.ico
+!/frontend/public/logo.png
+!/frontend/public/mediapipe-wasm/vision_wasm*.wasm
+!/frontend/public/models/anime-face-hrnetv2-int8.onnx
+!/frontend/public/models/blaze_face_short_range.tflite
+!/blender/params/schema.json
+!/blender/params/presets/*.json
+!/docs/images/editor-workspace.png
+!/docs/logo.png
+!/docs/logo-dark-mode.png
+
 # Python
 .venv/
 __pycache__/
@@ -40,12 +81,26 @@ tools/output.png*
 
 # Local reference assets
 ref/
+guides/
+temp_style_ref/
+guide-features/
+Studio/
+settings-overrides.*
+*.vkp
 
 # Generated uploads and outputs
 uploads/
 outputs/
 
 # Open-source hygiene
+.claude/
+.idea/
+.vscode/
+.DS_Store
+build/
+release/
+docs/spec-drafts/build-check/
+docs/spec-drafts/blend-texts/*.json.py
 .superpowers/
 .codex*/
 docs/superpowers/

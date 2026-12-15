@@ -5,10 +5,11 @@ from typing import Any
 
 from PIL import Image, UnidentifiedImageError
 
-from app.core import chat_api
+from app.core import anthropic, chat_api
 from app.core.chat_api import ReasoningCallback
 from app.core.config import get_settings
 from app.core.paths import resolve_repo_path
+from app.core.profiles import role_settings
 from app.generation.backends.analysis import (
     _build_detail_analysis_prompt,
     _build_reference_safety_prompt,
@@ -32,6 +33,12 @@ REASONING_MILESTONE_TOKENS = 500
 
 def resolve_analysis_endpoint(settings: Any) -> tuple[str, str, str]:
     """Base URL, API key and model for analysis; empty values fall back to the chat assistant's endpoint."""
+    settings = role_settings(settings, 'analysis')
+    if getattr(settings, '_defaults', None) is not None:
+        p = settings._library.active('analysis')
+        return p.base_url, p.api_key or '', p.model
+    if getattr(settings, 'llm_provider', '') == 'anthropic':
+        return anthropic.endpoint(settings, analysis=True)
     agent_base = settings.agent_llm_base_url.strip().rstrip("/")
     base_url = settings.analysis_llm_base_url.strip().rstrip("/") or agent_base
     model = settings.analysis_llm_model.strip() or settings.agent_llm_model.strip()
@@ -111,8 +118,9 @@ async def complete_with_images(
     prompt: str,
     images: list[str],
     on_reasoning: ReasoningCallback | None = None,
+    *, settings: Any = None,
 ) -> str:
-    settings = get_settings()
+    settings = settings or get_settings()
     base_url, api_key, model = resolve_analysis_endpoint(settings)
     if not base_url or not model:
         raise RuntimeError("Analysis LLM base URL and model must be set")
@@ -120,6 +128,9 @@ async def complete_with_images(
     content += [{"type": "image_url", "image_url": {"url": image}} for image in images]
     payload: dict[str, Any] = {"model": model, "messages": [{"role": "user", "content": content}]}
     try:
+        if getattr(settings, 'llm_provider', '') == 'anthropic':
+            result = await anthropic.post_messages(base_url, api_key, payload, timeout=settings.codex_detail_analysis_timeout_seconds)
+            return chat_api.message_text(result.message)
         result = await chat_api.stream_chat_completion(
             base_url,
             api_key,
@@ -134,6 +145,9 @@ async def complete_with_images(
 
 
 def analysis_extra_body(settings: Any) -> dict[str, Any]:
+    settings = role_settings(settings, 'analysis')
+    if getattr(settings, '_defaults', None) is not None:
+        return chat_api.parse_extra_body(settings._library.active('analysis').extra_body)
     try:
         return chat_api.parse_extra_body(settings.agent_llm_extra_body)
     except ValueError:

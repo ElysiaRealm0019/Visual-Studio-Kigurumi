@@ -1,8 +1,8 @@
-import { IconLanguage } from "@tabler/icons-react";
-import { useId, useState, type MouseEvent } from "react";
+import { IconCheck, IconChevronDown, IconWorld } from "@tabler/icons-react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { normalizeLocale, SUPPORTED_LOCALES, writeStoredLocale, type AppLocale } from "../../i18n/locales";
-import { Button, Menu, MenuItem } from "../../ui/mui";
+import { Menu, MenuItem } from "../../ui/mui";
 
 export function LanguageSelector({ compact = false }: { compact?: boolean }) {
   const { i18n, t } = useTranslation();
@@ -22,35 +22,44 @@ export function LanguageSelector({ compact = false }: { compact?: boolean }) {
 
   return (
     <>
-      <Button
+      <button
         aria-controls={isOpen ? menuId : undefined}
         aria-expanded={isOpen}
         aria-haspopup="menu"
         aria-label={ariaLabel}
         data-testid="header-language-button"
-        h={40}
-        leftSection={<IconLanguage size={16} />}
-        miw={compact ? 40 : 124}
-        onClick={(event: MouseEvent<HTMLButtonElement>) => setAnchorEl(event.currentTarget)}
-        px={compact ? 0 : undefined}
-        size="sm"
-        variant="light"
+        className="ide-button ide-language"
+        data-compact={compact}
+        onClick={(event) => setAnchorEl(event.currentTarget)}
+        title={ariaLabel}
+        type="button"
       >
-        {currentLabel}
-      </Button>
+        <IconWorld aria-hidden size={16} />
+        <span lang={currentLocale}>{currentLabel}</span>
+        <IconChevronDown aria-hidden size={12} />
+      </button>
       <Menu
         anchorEl={anchorEl}
         open={isOpen}
         onClose={() => setAnchorEl(null)}
-        slotProps={{ list: { id: menuId } }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        marginThreshold={8}
+        slotProps={{
+          list: { id: menuId, "aria-label": t("common.language"), disablePadding: true },
+          paper: { className: "ide-language-menu" },
+        }}
       >
         {SUPPORTED_LOCALES.map((locale) => (
           <MenuItem
             key={locale.value}
+            lang={locale.value}
+            aria-current={locale.value === currentLocale ? "true" : undefined}
             selected={locale.value === currentLocale}
             onClick={() => void selectLocale(locale.value)}
           >
             {locale.label}
+            {locale.value === currentLocale && <IconCheck aria-hidden size={15} />}
           </MenuItem>
         ))}
       </Menu>

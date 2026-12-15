@@ -215,11 +215,24 @@ export function cancelRun(id: string) {
   return request(`/conversations/${id}/cancel`, z.object({ cancelling: z.boolean() }), { method: "POST" });
 }
 
+export type ChatSelection = { profile_id: string; model: string; effort: "auto" | "low" | "medium" | "high" | "overdrive" };
+
+function chatForm(selection?: ChatSelection) {
+  const form = new FormData();
+  if (selection) {
+    if (selection.profile_id) form.set("profile_id", selection.profile_id);
+    if (selection.model) form.set("model", selection.model);
+    form.set("effort", selection.effort);
+  }
+  return form;
+}
+
 export function sendMessage(
   id: string,
   { text = "", files = [], action, imageId }: { text?: string; files?: File[]; action?: ApproveAction; imageId?: string },
+  selection?: ChatSelection,
 ) {
-  const form = new FormData();
+  const form = chatForm(selection);
   form.append("text", text);
   if (action) form.append("action", action);
   if (imageId) form.append("image_id", imageId);
@@ -231,8 +244,12 @@ export function deleteAssistantMessage(id: string, seq: number) {
   return request(`/conversations/${id}/messages/${seq}`, conversationSchema, { method: "DELETE" });
 }
 
-export function regenerateLastTurn(id: string) {
-  return request(`/conversations/${id}/regenerate`, conversationSchema, { method: "POST" });
+export function regenerateLastTurn(id: string, selection?: ChatSelection) {
+  return request(`/conversations/${id}/regenerate`, conversationSchema, { method: "POST", body: chatForm(selection) });
+}
+
+export function retryImage(id: string, imageId: string) {
+  return request(`/conversations/${id}/images/${encodeURIComponent(imageId)}/retry`, conversationSchema, { method: "POST" });
 }
 
 const SSE_RETRY_MS = 3000;

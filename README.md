@@ -79,7 +79,9 @@ ARK_API_KEY=你的-agent-plan-key
 
 ### 设置保存在哪里
 
-- 设置页保存的值写在 `runtime/settings-overrides.json`，优先于 `.env`。点"全部恢复为 .env"会清掉它们。
+- 设置页写入本机用户目录的 `settings-overrides.json`，优先于 `.env`。桌面版沿用 `~/Library/Application Support/Visual Studio Kigurumi/Studio/runtime/`，不随应用、Git 或 `.vkp` 项目分发。
+- 源码启动默认目录：Windows `%LOCALAPPDATA%\Visual Studio Kigurumi\`、macOS `~/Library/Application Support/Visual Studio Kigurumi/`、Linux `${XDG_CONFIG_HOME:-~/.config}/Visual Studio Kigurumi/`。Windows 使用本地应用数据目录以避免文档同步。Docker Compose 使用 `vsk-settings` 数据卷。
+- 旧版源码用户如在 `.env` 中指定了 `RUNTIME_SETTINGS_PATH`，该路径仍然有效。要改用默认目录，退出服务，将原配置文件移至上述目录并清空该变量。恢复默认值会取消模型选择，已保存的连接仍保留。
 - API Key 只写不读：页面上只显示是否已配置和末 4 位。
 - Key 以明文保存在本机，`runtime/` 已加入 gitignore。
 - `APP_ENV=production` 时设置页只读。
@@ -153,7 +155,7 @@ docker compose up --build
 
 脚本会上传 `git archive`，检查生产环境没有开启测试样例生成，然后重建 `api` 与 `frontend` 容器。任务数据和产物都保存在服务器上的 `runtime/` 目录，备份它就能保留历史。
 
-不要提交 `.env` 和 `runtime/settings-overrides.json`，两者都可能含有 Key。
+不要提交 `.env` 和 `settings-overrides.json`，两者都可能含有 Key。
 
 ## 开发
 

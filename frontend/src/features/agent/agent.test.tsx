@@ -155,6 +155,22 @@ describe("ChatTimeline", () => {
     expect(screen.getByText("已思考约 1050 tokens")).toBeTruthy();
   });
 
+  it("retries the newest generated image directly without repeating the approval turn", () => {
+    const onRetryImage = vi.fn();
+    const onRegenerate = vi.fn();
+    const props = {
+      conversation: conversation(), onApprove: vi.fn(), onOpenImage: vi.fn(), onRetryImage, onRegenerate,
+      events: [frontImage, { ...frontImage, seq: 4, image_id: "front-2" },
+        { seq: 5, type: "assistant_message", text: "完成" }],
+    };
+    const { rerender } = render(<ChatTimeline {...props} running={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(onRetryImage).toHaveBeenCalledWith("front-2");
+    expect(onRegenerate).not.toHaveBeenCalled();
+    rerender(<ChatTimeline {...props} running />);
+    expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
+  });
+
   it("offers a retry after a failed turn and drops it once a new message arrives", () => {
     const onRegenerate = vi.fn();
     const failedTurn: AgentEvent[] = [

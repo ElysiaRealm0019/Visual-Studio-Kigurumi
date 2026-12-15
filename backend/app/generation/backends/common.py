@@ -2,6 +2,8 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from PIL import Image, ImageOps
+
 from app.core.paths import resolve_repo_path
 from app.generation.backends.types import (
     FRONT_OUTPUT_HEIGHT,
@@ -139,10 +141,56 @@ def _safe_path_segment(value: str) -> str:
     return sanitized or "unknown"
 
 
+def product_guides() -> list[Path]:
+    folder = resolve_repo_path('ref/guides')
+    if not folder.is_dir():
+        return []
+    guides = []
+    for path in sorted(folder.iterdir(), key=lambda p: (p.name.casefold(), p.name)):
+        if path.name.startswith('.') or path.suffix.lower() not in {'.png', '.jpg', '.jpeg', '.webp'}:
+            continue
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            with Image.open(path) as source:
+                if source.format not in {'PNG', 'JPEG', 'WEBP'} or source.width * source.height > 40000000:
+                    continue
+                source.verify()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            continue
+        guides.append(path)
+    return guides
+
+
+def guide_photo(path: Path, size: int = 1536) -> Image.Image:
+    with Image.open(path) as source:
+        source.thumbnail((size, size), Image.Resampling.LANCZOS)
+        photo = ImageOps.exif_transpose(source).convert('RGBA')
+        result = Image.new('RGB', photo.size, 'white')
+        result.paste(photo, mask=photo.getchannel('A'))
+        return result
+
+
+def guide_board(paths: list[Path]) -> Image.Image:
+    # One attachment keeps reference positions identical across providers and leaves room for identity images.
+    paths = paths[:3]
+    width = 768 if len(paths) > 1 else 1280
+    board = Image.new('RGB', (width * len(paths), 1024), 'white')
+    for index, path in enumerate(paths):
+        with Image.open(path) as source:
+            source.thumbnail((width, 1024), Image.Resampling.LANCZOS)
+            photo = ImageOps.exif_transpose(source).convert('RGBA')
+            photo.thumbnail((width, 1024), Image.Resampling.LANCZOS)
+            board.paste(photo, (index * width + (width - photo.width) // 2, (1024 - photo.height) // 2), photo)
+    return board
+
+
 def _product_reference_paths_for_mode(generation_mode: str, settings: Any) -> list[Path]:
-    if is_character_design_mode(generation_mode):
+    if is_character_design_mode(generation_mode) or generation_mode == 'front_local_revision':
         # Character design sheets are 2D art; finished-product photos would pull them toward the head shell look.
         return []
+    if getattr(settings, 'app_env', '') == 'desktop' and (guides := product_guides()):
+        return guides
     configured_references = _resolve_optional_product_reference_paths(settings.codex_product_reference_path)
     if generation_mode == "turnaround":
         candidates = [
@@ -181,6 +229,8 @@ def _resolve_optional_setting_path(value: str) -> Path | None:
 def product_reference_kind(generation_mode: str, product_paths: list[Path]) -> str:
     if not product_paths:
         return "none"
+    if product_paths[0].parent == resolve_repo_path('ref/guides'):
+        return 'guide_board'
     if generation_mode != "turnaround":
         return "matching"
     turnaround_name = Path(TURNAROUND_PRODUCT_REFERENCE_PATH).name

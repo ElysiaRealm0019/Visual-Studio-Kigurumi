@@ -12,8 +12,8 @@ from typing import Any, Literal
 from PIL import Image
 from pydantic import BaseModel
 
-from app.agent.llm import ToolSpec, parse_openai_message, resolve_agent_api_key, tool_payload
-from app.core import chat_api
+from app.agent.llm import ToolSpec, agent_endpoint, parse_openai_message, tool_payload
+from app.core import anthropic, chat_api
 from app.generation.backends.openai_compatible import analysis_extra_body, resolve_analysis_endpoint
 
 CheckStatus = Literal["ok", "warn", "fail"]
@@ -40,8 +40,7 @@ class ProbeOut(BaseModel):
 
 
 async def probe_agent(settings: Any) -> ProbeOut:
-    base_url = settings.agent_llm_base_url.strip().rstrip("/")
-    model = settings.agent_llm_model.strip()
+    base_url, api_key, model = agent_endpoint(settings)
     payload = {
         "model": model,
         "messages": [
@@ -53,12 +52,13 @@ async def probe_agent(settings: Any) -> ProbeOut:
     }
     return await _probe(
         base_url,
-        resolve_agent_api_key(settings),
+        api_key,
         model,
         payload,
         _extra_body(settings),
         float(settings.agent_llm_timeout_seconds),
         _check_tool_call,
+        settings.agent_llm_provider,
     )
 
 
@@ -77,6 +77,7 @@ async def probe_analysis(settings: Any) -> ProbeOut:
         analysis_extra_body(settings),
         float(settings.codex_detail_analysis_timeout_seconds),
         _check_vision,
+        settings.llm_provider,
     )
 
 
@@ -88,6 +89,7 @@ async def _probe(
     extra_body: dict[str, Any],
     timeout: float,
     check_capability,
+    protocol: str,
 ) -> ProbeOut:
     if not base_url or not model:
         return _failed(base_url, model, "missing_endpoint")
@@ -95,7 +97,11 @@ async def _probe(
     chat_api.forget_rejected_extra_body()
     started = time.perf_counter()
     try:
-        result = await chat_api.post_chat_completion(base_url, api_key, payload, extra_body=extra_body, timeout=timeout)
+        if protocol == 'anthropic':
+            extra_body = {}
+            result = await anthropic.post_messages(base_url, api_key, payload, timeout=timeout)
+        else:
+            result = await chat_api.post_chat_completion(base_url, api_key, payload, extra_body=extra_body, timeout=timeout)
     except chat_api.ChatAPIError as exc:
         return _failed(base_url, model, _classify(exc), str(exc))
     latency_ms = round((time.perf_counter() - started) * 1000)

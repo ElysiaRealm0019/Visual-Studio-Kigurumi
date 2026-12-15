@@ -216,6 +216,35 @@ class ToolContext:
     cancelled: Callable[[], bool]
 
 
+def image_retry(conversation: Conversation, image_id: str) -> tuple[str, dict[str, Any]] | None:
+    """Rebuild one generation from the saved version, including after an app restart."""
+    state = conversation.state
+    image = next((item for item in reversed(state.images) if item.source != 'auto_symmetry'), None)
+    if not image or image.id != image_id or image.source != 'agent':
+        return None
+    if image.id in (state.approved_design_id, state.approved_front_id):
+        return None
+    last_user = next((e for e in reversed(conversation.events) if e['type'] == 'user_message'), None)
+    if last_user and last_user.get('action') in ('annotated_revision', 'local_revision'):
+        return None
+    args = {'instructions': image.instructions}
+    parent = state.image(image.parent_id)
+    if image.parent_id and not parent:
+        return None
+    if parent and parent.role == image.role and image.role != 'turnaround':
+        tool = 'revise_design' if image.role in DESIGN_ROLES else 'revise_front_view'
+        return tool, {**args, 'base_image_id': parent.id}
+    if image.role in DESIGN_ROLES:
+        if parent:
+            args['base_image_id'] = parent.id
+        return 'generate_design', {**args, 'view': 'front' if image.role == 'design' else 'turnaround'}
+    if image.role == 'front' and image.parent_id == state.approved_design_id:
+        return 'generate_front_view', {**args, 'skip_design': parent is None}
+    if image.role == 'turnaround' and parent and parent.id == state.approved_front_id:
+        return 'generate_turnaround', args
+    return None
+
+
 async def run_tool(name: str, arguments: dict[str, Any], context: ToolContext) -> dict[str, Any]:
     handler = _HANDLERS.get(name)
     if handler is None:

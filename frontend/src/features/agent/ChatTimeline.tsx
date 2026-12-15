@@ -25,6 +25,7 @@ type TimelineProps = {
   onDeleteMessage?: (seq: number) => void;
   /** Run the last user turn again. Offered on the newest reply only. */
   onRegenerate?: () => void;
+  onRetryImage?: (imageId: string) => void;
 };
 
 const TOOL_KEYS = new Set([
@@ -49,6 +50,7 @@ export function ChatTimeline({
   onOpenVersion,
   onDeleteMessage,
   onRegenerate,
+  onRetryImage,
 }: TimelineProps) {
   const { t } = useTranslation();
   const events = allEvents.filter((event) => !event.deleted);
@@ -65,8 +67,15 @@ export function ChatTimeline({
   const lastReplySeq = events.filter((event) => event.type === "assistant_message").at(-1)?.seq;
   const waitingForModel = running && (lastEvent?.type === "user_message" || lastEvent?.type === "run_state");
   // The last turn failed when an error event sits after the last user message; retrying re-runs that turn.
-  const lastUserSeq = events.filter((event) => event.type === "user_message").at(-1)?.seq ?? 0;
-  const turnFailed = events.some((event) => event.type === "error" && event.seq > lastUserSeq);
+  const lastUser = events.filter((event) => event.type === "user_message").at(-1);
+  const lastUserSeq = lastUser?.seq ?? 0;
+  const editorAction = lastUser?.action === "annotated_revision" || lastUser?.action === "local_revision";
+  const imageRetry = lastUser?.action === "retry_image";
+  const latestImage = events.filter((event) => event.type === "image" && event.source !== "auto_symmetry").at(-1);
+  const lastTool = events.filter((event) => event.type === "tool" && event.seq > lastUserSeq).at(-1);
+  const turnFailed = !editorAction && !imageRetry && (
+    lastTool?.status === "failed" || events.some((event) => event.type === "error" && event.seq > lastUserSeq)
+  );
 
   return (
     <ol className="flex flex-col gap-3" aria-live="polite">
@@ -84,7 +93,7 @@ export function ChatTimeline({
                   <div className="agent-bubble whitespace-pre-wrap break-words">{event.text as string}</div>
                   {!running && (onDeleteMessage || onRegenerate) ? (
                     <div className="agent-message-actions">
-                      {onRegenerate && event.seq === lastReplySeq ? (
+                      {onRegenerate && event.seq === lastReplySeq && event.seq > lastUserSeq ? (
                         <button
                           aria-label={t("agent.regenerate")}
                           className="agent-message-action"
@@ -127,6 +136,9 @@ export function ChatTimeline({
                 onApprove={onApprove}
                 onOpenImage={onOpenImage}
                 onOpenVersion={onOpenVersion}
+                onRetry={!running && !editorAction && event === latestImage && (event.source ?? "agent") === "agent"
+                  && !approvedIds.has(event.image_id as string) && (event.seq > lastUserSeq || imageRetry)
+                  ? onRetryImage : undefined}
               />
             );
           case "error":
@@ -212,6 +224,7 @@ function UserMessage({ event, onOpenImage }: { event: AgentEvent; onOpenImage: (
         ? t("agent.approveDesignMessage")
         : "");
   const actionLabel =
+    action === "retry_image" ? t("agent.retry") :
     action === "local_revision" || action === "annotated_revision" ? t(`agent.actions.${action}`) : null;
   return (
     <li className="flex flex-col items-end gap-1.5">
@@ -308,6 +321,7 @@ function ToolCard({ event }: { event: AgentEvent }) {
 
 function ImageCard({
   event,
+  onRetry,
   approved,
   canApprove,
   onApprove,
@@ -315,6 +329,7 @@ function ImageCard({
   onOpenVersion,
 }: {
   event: AgentEvent;
+  onRetry?: (imageId: string) => void;
   approved: boolean;
   canApprove: boolean;
   onApprove: (imageId: string) => void;
@@ -353,6 +368,11 @@ function ImageCard({
         {onOpenVersion ? (
           <button className="agent-icon-button" onClick={open} title={t("agent.openInEditor")} type="button">
             <IconExternalLink size={14} />
+          </button>
+        ) : null}
+        {onRetry ? (
+          <button className="agent-button" onClick={() => onRetry(imageId)} type="button" title={t("agent.retryImage")}>
+            <IconRefresh size={14} /> {t("agent.retry")}
           </button>
         ) : null}
         {canApprove ? (

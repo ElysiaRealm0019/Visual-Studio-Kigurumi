@@ -1,5 +1,16 @@
 import { z } from "zod";
 
+const profileSchema = z.object({
+  id: z.string(), name: z.string(), kind: z.enum(["llm", "image"]),
+  provider: z.enum(["openai_compatible", "anthropic", "ark"]),
+  base_url: z.string(), model: z.string(), extra_body: z.string(),
+  models: z.array(z.string()).optional(),
+  key_set: z.boolean(), hint: z.string(),
+});
+export type Profile = z.infer<typeof profileSchema> & { api_key?: string };
+export type ProfileRole = "agent" | "analysis" | "image";
+export type Library = { profiles: Profile[]; selected: Partial<Record<ProfileRole, string>> };
+
 export const backendSettingsSchema = z.object({
   writable: z.boolean(),
   values: z.record(z.string(), z.string()),
@@ -8,23 +19,10 @@ export const backendSettingsSchema = z.object({
   overridden: z.array(z.string()),
   options: z.record(z.string(), z.array(z.string())),
   status: z.record(z.string(), z.boolean()),
+  library: z.object({ profiles: z.array(profileSchema), selected: z.record(z.string(), z.string()) }).optional(),
 });
 
 export type BackendSettings = z.infer<typeof backendSettingsSchema>;
-
-const commonRequirements: Record<string, string> = {
-  claude_code: "claude_cli",
-  codex: "codex_cli",
-  codex_bridge: "codex_bridge",
-  siliconflow: "siliconflow_key",
-  ark: "ark_key",
-};
-
-/** Status flag a backend needs to be usable; backends without an entry (fixtures) are always usable. */
-export function backendRequirement(settingKey: string, option: string): string | undefined {
-  if (option === "openai_compatible") return settingKey === "llm_provider" ? "analysis_llm_key" : "agent_llm_key";
-  return commonRequirements[option];
-}
 
 export const probeResultSchema = z.object({
   ok: z.boolean(),
@@ -36,6 +34,17 @@ export const probeResultSchema = z.object({
 
 export type ProbeResult = z.infer<typeof probeResultSchema>;
 export type ProbeRole = "agent" | "analysis";
+
+export type ModelSource = {
+  provider: string; base_url: string; profile_id?: string; prefix?: string; api_key?: string;
+};
+
+export async function discoverModels(source: ModelSource, signal: AbortSignal) {
+  const response = await send("/models", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(source), signal,
+  });
+  return z.array(z.object({ id: z.string(), name: z.string() })).parse(response);
+}
 
 async function send(path: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(`/api/settings${path}`, init);
@@ -66,8 +75,12 @@ export function getBackendSettings() {
 }
 
 /** A null value drops the saved override, so the .env value applies again. */
-export function updateBackendSettings(values: Record<string, string | null>) {
-  return request({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values }) });
+export function updateBackendSettings(values: Record<string, string | null>, draft?: Library) {
+  const library = draft && {
+    selected: draft.selected,
+    profiles: draft.profiles.map(({ key_set, hint, ...profile }) => profile),
+  };
+  return request({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values, library }) });
 }
 
 export function resetBackendSettings() {

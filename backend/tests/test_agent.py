@@ -202,6 +202,16 @@ async def test_approved_design_drives_head_shell_and_turnaround(agent_env, async
     assert user_event["action"] == "approve_design"
     assert any(event["type"] == "design_approved" for event in body["events"])
 
+    retry = f"/api/agent/conversations/{conversation_id}/images/{front['id']}/retry"
+    assert (await async_client.post(retry)).status_code == 200
+    await agent_runner.wait(conversation_id)
+    body = (await async_client.get(f'/api/agent/conversations/{conversation_id}')).json()
+    assert body['state']['current_front_id'] == 'front-2'
+    assert body['state']['approved_front_id'] is None
+    assert body['state']['images'][-2] == front
+    assert job_for(body, 'front-2').prompt_payload['reference_keys'] == job.prompt_payload['reference_keys']
+    assert (await async_client.post(retry)).status_code == 409
+
     def turnaround(messages):
         if messages[-1]["role"] == "user":
             return AssistantTurn(text="", tool_calls=[call("generate_turnaround")])
