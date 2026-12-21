@@ -55,7 +55,7 @@ async function run(reopen) {
     await preferences.locator('button').last().click();
     await page.getByRole('menuitem').last().click();
     const effort = await preferences.locator('button').last().textContent();
-    await page.locator('.ide-sidebar input[type=file]').setInputFiles(path.resolve('../docs/logo.png'));
+    await page.locator('.ide-sidebar input[type=file]').setInputFiles(path.resolve('../frontend/public/logo.png'));
     await page.waitForFunction(() => document.querySelector('.ide-ref-thumb img')?.naturalWidth > 0);
     console.log('Reference upload and rendering passed');
     const toggle = page.locator('.ide-titlebar button[data-active]');

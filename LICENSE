@@ -5,6 +5,11 @@ Visual Studio Kigurumi (V.S.K) is a derivative work developed based on KigCraft
 licensed under the GNU General Public License v3.0 or later; V.S.K continues under the
 same license and keeps this attribution to the original project.
 
+The GPL covers the application, including its build and installation scripts.
+See COPYING for the full GPL text. Only the independent works explicitly listed
+in LICENSING.md are covered by LICENSE-MIT-NC. That separate license does not
+restrict the GPL program. Third-party materials retain their own terms.
+
 Visual Studio Kigurumi (V.S.K) is free software: you can redistribute it and/or modify it under the terms
 of the GNU General Public License as published by the Free Software Foundation,
 either version 3 of the License, or (at your option) any later version.

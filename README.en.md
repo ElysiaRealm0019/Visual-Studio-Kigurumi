@@ -195,4 +195,4 @@ Design notes are in [docs/plans](docs/plans/). Current status and implementation
 
 ## License
 
-GPL-3.0-or-later, following the upstream KigCraft license. See [LICENSE](LICENSE).
+The application follows KigCraft’s [GPL-3.0-or-later](LICENSE), which permits commercial use. From v0.1.1, only the standalone tools, original prose and documentation artwork [listed here](LICENSING.md) use the [MIT-NC non-commercial license](LICENSE-MIT-NC). Third-party materials retain their own terms.

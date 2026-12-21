@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Elysia (ElysiaRealm0019)
+# SPDX-License-Identifier: LicenseRef-VSK-MIT-NC
 """VSK head-shell parameter interface, format `vsk-head` version 2 (the single JSON standard).
 
 Design rules

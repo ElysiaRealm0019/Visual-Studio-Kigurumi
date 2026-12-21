@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Elysia (ElysiaRealm0019)
+# SPDX-License-Identifier: LicenseRef-VSK-MIT-NC
 """Generate the §2.3 all-fields table and the §2.7 DIRECT table from the single source of truth.
 
 Everything that comes from the contract (key / group / default / min / max / unit / flat target and

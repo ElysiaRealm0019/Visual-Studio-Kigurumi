@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Elysia (ElysiaRealm0019)
+# SPDX-License-Identifier: LicenseRef-VSK-MIT-NC
 """Print a compact human-readable summary of a blend-interface dump (working helper).
 
 usage: python summarize_dump.py <dump.json> <summary.txt>

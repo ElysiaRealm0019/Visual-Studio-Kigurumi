@@ -15,6 +15,9 @@
 !/.gitignore
 !/.env.example
 !/LICENSE
+!/COPYING
+!/LICENSE-MIT-NC
+!/.github/workflows/desktop-macos.yml
 !/docker-compose.yml
 !/backend/Dockerfile
 !/backend/pyproject.toml

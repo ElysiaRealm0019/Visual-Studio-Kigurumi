@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Elysia (ElysiaRealm0019)
+# SPDX-License-Identifier: LicenseRef-VSK-MIT-NC
 """Generate the §7 end-to-end mapping tables from the two authoritative sources."""
 import json
 import sys

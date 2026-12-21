@@ -174,4 +174,4 @@ python -m venv .venv
 
 ## 许可证
 
-GPL-3.0-or-later，沿用上游 KigCraft 的许可证，详见 [LICENSE](LICENSE)。
+核心程序沿用上游 KigCraft 的 [GPL-3.0-or-later](LICENSE)，允许商用。自 v0.1.1 起，只有[清单](LICENSING.md)列出的独立工具、文档原创文字和文档标志采用 [MIT-NC 非商用许可](LICENSE-MIT-NC)。第三方材料保留各自许可。

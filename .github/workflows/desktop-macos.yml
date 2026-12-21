@@ -1,0 +1,71 @@
+name: Build macOS desktop
+on:
+  push:
+    branches: [VSK]
+    paths:
+      - desktop/package.json
+      - .github/workflows/desktop-macos.yml
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the GPL application without optional MIT-NC files
+        run: |
+          test "$(uname -m)" = arm64
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          files = re.findall(r'^- `([^`]+)`$', Path('LICENSING.md').read_text(), re.M)
+          assert files and len(set(files)) == len(files)
+          for name in files:
+              path = Path(name).resolve()
+              assert path.is_relative_to(Path.cwd()) and path.is_file()
+              path.unlink()
+          PY
+          python -m venv backend/.venv
+          backend/.venv/bin/python -m pip install -r backend/pyproject.toml pyinstaller==6.22.3
+          npm --prefix frontend ci
+          npm --prefix desktop ci
+          npm --prefix desktop run build:mac
+      - name: Verify licenses and test desktop app
+        run: |
+          resources="desktop/release/mac-arm64/Visual Studio Kigurumi.app/Contents/Resources"
+          cmp LICENSE "$resources/LICENSE.txt"
+          for file in COPYING LICENSE-MIT-NC LICENSING.md; do cmp "$file" "$resources/$file"; done
+          npm --prefix desktop test
+      - name: Package signed app and verify disk image
+        run: |
+          version=$(node -p "require('./desktop/package.json').version")
+          cd desktop/release
+          base="VSK-$version-macOS-arm64"
+          app="Visual Studio Kigurumi.app"
+          ditto -c -k --sequesterRsrc --keepParent "mac-arm64/$app" "$base.zip"
+          mkdir dmg
+          ditto "mac-arm64/$app" "dmg/$app"
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname 'Visual Studio Kigurumi' -srcfolder dmg -format UDZO "$base.dmg"
+          hdiutil verify "$base.dmg"
+          unzip -tq "$base.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: |
+            desktop/release/VSK-*-macOS-arm64.dmg
+            desktop/release/VSK-*-macOS-arm64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5

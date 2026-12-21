@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Elysia (ElysiaRealm0019)
+# SPDX-License-Identifier: LicenseRef-VSK-MIT-NC
 """Extract the tables needed for §4 (Blender asset interface) from the dump JSON."""
 import json
 import sys

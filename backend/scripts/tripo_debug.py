@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Elysia (ElysiaRealm0019)
+# SPDX-License-Identifier: LicenseRef-VSK-MIT-NC
 """Tripo v3 single-image and multi-view 3D test. Use --submit to generate."""
 import argparse
 import json

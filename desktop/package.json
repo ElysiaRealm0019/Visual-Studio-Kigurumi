@@ -1,7 +1,8 @@
 {
   "name": "visual-studio-kigurumi",
   "productName": "Visual Studio Kigurumi",
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "license": "GPL-3.0-or-later",
   "description": "V.S.K desktop design workspace",
   "private": true,
   "main": "main.cjs",
@@ -20,6 +21,10 @@
     "directories": { "output": "release" },
     "files": ["main.cjs", "preload.cjs", "splash.html"],
     "extraResources": [
+      { "from": "../LICENSE", "to": "LICENSE.txt" },
+      { "from": "../COPYING", "to": "COPYING" },
+      { "from": "../LICENSING.md", "to": "LICENSING.md" },
+      { "from": "../LICENSE-MIT-NC", "to": "LICENSE-MIT-NC" },
       { "from": "../frontend/dist", "to": "frontend", "filter": [
         "index.html", "assets/*.{js,css,wasm}", "mediapipe-wasm/*.{js,wasm}", "models/*.{tflite,onnx}",
         "logo.png", "apple-touch-icon.png", "favicon-32.png", "favicon.ico"
